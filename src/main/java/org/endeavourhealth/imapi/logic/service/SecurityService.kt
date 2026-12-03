@@ -96,9 +96,8 @@ class SecurityService(private val casdoor: Supplier<CasdoorClient> = Supplier { 
   /** Requires that the Casdoor enforcer permits the signed-in user to perform `action` on `resource`.  */
   fun requiresPermission(resource: Resource, action: Action) {
     val user = signedInUser()
-    if (!casdoor.get()
-        .enforce(CasdoorUserMapper.toEnforceSubject(user), resource.name, action.name)
-    ) throw AccessDeniedException("Insufficient authorisation to $action $resource")
+    if (!casdoor.get().enforce(CasdoorUserMapper.toEnforceSubject(user), resource.name, action.name))
+      throw AccessDeniedException("User ${user.id} has insufficient authorisation to $action $resource")
   }
 
   /** Requires that the signed-in user holds the given access to a namespace. This depends on the data being touched, so it is not part of the enforcer request.  */

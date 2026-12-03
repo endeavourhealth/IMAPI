@@ -102,8 +102,8 @@ class RestExceptionHandler : ResponseEntityExceptionHandler() {
     val message = "Unhandled server error occurred"
     val error = ApiError(
       HttpStatus.INTERNAL_SERVER_ERROR,
-      message,
-      Exception("Unhandled server error"),
+      ex?.message ?: message,
+      ex ?: Exception("Unhandled server error"),
       ErrorCodes.UNHANDLED_EXCEPTION
     )
     return buildResponseEntity(error)
