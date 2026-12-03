@@ -1,6 +1,7 @@
 package org.endeavourhealth.imapi.logic.service
 
 import com.fasterxml.jackson.databind.node.ObjectNode
+import lombok.extern.slf4j.Slf4j
 import org.endeavourhealth.imapi.errorhandling.UserNotFoundException
 import org.endeavourhealth.imapi.model.security.Action
 import org.endeavourhealth.imapi.model.security.NamespacePermission
@@ -24,6 +25,7 @@ import java.util.function.Supplier
  * token only proves who is calling. Roles, namespaces and preferences are read from Casdoor (briefly cached), so changes take effect
  * within a minute whatever the token lifetime.
  */
+@Slf4j
 @Component
 class SecurityService(private val casdoor: Supplier<CasdoorClient> = Supplier { CasdoorClient.getInstance() }) {
   val user: User
@@ -96,8 +98,10 @@ class SecurityService(private val casdoor: Supplier<CasdoorClient> = Supplier { 
   /** Requires that the Casdoor enforcer permits the signed-in user to perform `action` on `resource`.  */
   fun requiresPermission(resource: Resource, action: Action) {
     val user = signedInUser()
-    if (!casdoor.get().enforce(CasdoorUserMapper.toEnforceSubject(user), resource.name, action.name))
+    if (!casdoor.get().enforce(CasdoorUserMapper.toEnforceSubject(user), resource.name, action.name)) {
+      log.warn("User ${user.id} has insufficient authorisation to $action $resource")
       throw AccessDeniedException("User ${user.id} has insufficient authorisation to $action $resource")
+    }
   }
 
   /** Requires that the signed-in user holds the given access to a namespace. This depends on the data being touched, so it is not part of the enforcer request.  */
