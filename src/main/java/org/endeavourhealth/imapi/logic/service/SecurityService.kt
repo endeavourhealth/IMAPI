@@ -1,7 +1,6 @@
 package org.endeavourhealth.imapi.logic.service
 
 import com.fasterxml.jackson.databind.node.ObjectNode
-import lombok.extern.slf4j.Slf4j
 import org.endeavourhealth.imapi.errorhandling.UserNotFoundException
 import org.endeavourhealth.imapi.model.security.Action
 import org.endeavourhealth.imapi.model.security.NamespacePermission
@@ -11,6 +10,7 @@ import org.endeavourhealth.imapi.model.workflow.roleRequest.UserRole
 import org.endeavourhealth.imapi.security.CasdoorClient
 import org.endeavourhealth.imapi.security.CasdoorUserMapper
 import org.endeavourhealth.imapi.vocabulary.NAMESPACE
+import org.slf4j.LoggerFactory
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException
 import org.springframework.security.authentication.BadCredentialsException
@@ -25,9 +25,10 @@ import java.util.function.Supplier
  * token only proves who is calling. Roles, namespaces and preferences are read from Casdoor (briefly cached), so changes take effect
  * within a minute whatever the token lifetime.
  */
-@Slf4j
 @Component
 class SecurityService(private val casdoor: Supplier<CasdoorClient> = Supplier { CasdoorClient.getInstance() }) {
+  private val log = LoggerFactory.getLogger(SecurityService::class.java)
+
   val user: User
     /** The signed-in user. Calls made with an application (client credentials) token get a user with no roles or namespaces.  */
     @Throws(UserNotFoundException::class)

@@ -1,11 +1,11 @@
 package org.endeavourhealth.imapi.errorhandling
 
 import jakarta.servlet.http.HttpServletRequest
-import lombok.extern.slf4j.Slf4j
 import org.apache.catalina.connector.ClientAbortException
 import org.endeavourhealth.imapi.filer.TTFilerException
 import org.endeavourhealth.imapi.model.customexceptions.*
 import org.endeavourhealth.imapi.model.imq.QueryException
+import org.slf4j.LoggerFactory
 import org.springframework.beans.TypeMismatchException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
@@ -25,9 +25,9 @@ import java.util.zip.DataFormatException
 import javax.security.sasl.AuthenticationException
 
 //@Order(Ordered.HIGHEST_PRECEDENCE)
-@Slf4j
 @ControllerAdvice
 class RestExceptionHandler : ResponseEntityExceptionHandler() {
+  private val log = LoggerFactory.getLogger(RestExceptionHandler::class.java)
   override fun handleNoHandlerFoundException(
     ex: NoHandlerFoundException,
     headers: HttpHeaders,
