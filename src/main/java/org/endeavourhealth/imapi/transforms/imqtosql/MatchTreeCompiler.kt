@@ -236,11 +236,12 @@ internal class MatchTreeCompiler(
     if (match.typeOf?.iri != null) {
       with.table = getTableFromTypeAndProperty(match.typeOf.iri, null)
     } else if (match.from != null) {
+      // `from` names an earlier step: filter that step's rows (its CTE), not the base table the step was built on,
+      // otherwise e.g. "latest HYP/HYPRES code, then that code is HYP" becomes "has any HYP code"
       val keptWith = keepAsMap[match.from]
-      with.table = mySQLQuery.nodeToTableMap[match.from] ?: run {
-        val kw = keptWith ?: throw SQLConversionException("Table not found: ${match.from}")
-        kw.table.copy(table = kw.alias.trim('`'))
-      }
+      with.table = keptWith?.let { it.table.copy(table = it.alias.trim('`')) }
+        ?: mySQLQuery.nodeToTableMap[match.from]
+          ?: throw SQLConversionException("Table not found: ${match.from}")
       with.isCarrierAliased = keptWith?.isCarrierAliased ?: false
     } else {
       with.table = queryTypeOfTable
@@ -302,7 +303,7 @@ internal class MatchTreeCompiler(
   fun buildChainedWith(match: Query, mySqlQuery: MySQLQuery): MySQLWith {
     val with = getMySQLWithFromMatch(match, mySqlQuery)
     if (match.orderBy != null || mySqlQuery.withs.isEmpty()) return with
-    if (isFromNamedStep(match, mySqlQuery)) return with
+    if (isFromNamedStep(match)) return with
     val previous = mySqlQuery.withs.last()
     return if (match.notExists()) {
       wrapNotExistsMatch(with, previous)
@@ -312,9 +313,10 @@ internal class MatchTreeCompiler(
     }
   }
 
-  private fun isFromNamedStep(match: Query, mySqlQuery: MySQLQuery): Boolean {
+  /** A match reading `from` an earlier step's CTE already holds only that step's rows, so it is not joined to the previous step. */
+  private fun isFromNamedStep(match: Query): Boolean {
     val from = match.from ?: return false
-    return mySqlQuery.nodeToTableMap[from] == null && keepAsMap.containsKey(from)
+    return keepAsMap.containsKey(from)
   }
 
   private fun wrapNotExistsMatch(with: MySQLWith, previous: MySQLWith): MySQLWith {
