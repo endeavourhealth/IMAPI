@@ -44,6 +44,7 @@ public class EqdToIMQ {
   @Setter
   @Getter
   private static Map<String, EQDOCCriterion> libraryItems;
+  private static Map<String, TTEntity> libraryRefsets;
   @Getter
   private static Map<String, TTEntity> inlineSets = new HashMap<>();
   private final Map<String, Query> criteriaLibrary = new HashMap<>();
@@ -67,6 +68,13 @@ public class EqdToIMQ {
     gmsPatients.add("591C5738-2F6B-4A6F-A2B3-05FA538A1B3B");
   }
 
+  public static void setLibraryRefsets(Map<String, TTEntity> libraryRefsets) {
+    EqdToIMQ.libraryRefsets = libraryRefsets;
+  }
+
+  public static Map<String, TTEntity> getLibraryRefsets() {
+    return libraryRefsets;
+  }
 
   public static void addInlineSets(String setIri, TTEntity entity) {
     inlineSets.put(setIri, entity);
@@ -314,10 +322,11 @@ public class EqdToIMQ {
     mainQuery.setRule(null);
     mainQuery.addRule(query.getRule().getFirst());
     String parentIri = query.getIs().getIri();
+    String mainQueryIri = queryEntity.getIri();
     for (int ruleNumber = 1; ruleNumber < query.getRule().size(); ruleNumber++) {
       Query rule = query.getRule().get(ruleNumber);
       if (rule.getAnd()!=null || rule.getOr()!=null) {
-        TTEntity subEntity = createSubQuery(rule, ruleNumber, parentIri, queryEntity.getName(), splitQueries);
+        TTEntity subEntity = createSubQuery(rule, ruleNumber, parentIri, queryEntity.getName(), splitQueries,mainQueryIri);
         Query newRule= new Query()
           .setIs(new Node().setIri(subEntity.getIri()).setCohort(true).setName(subEntity.getName()))
           .setIfTrue(rule.getIfTrue())
@@ -332,8 +341,10 @@ public class EqdToIMQ {
     queryEntity.set(IM.DEFINITION, TTLiteral.literal(mainQuery));
   }
 
-  private TTEntity createSubQuery(Query rule, int ruleNumber, String parentIri, String parentName, List<TTEntity> splitQueries) throws JsonProcessingException {
-    TTEntity subQueryEntity = createQueryEntity(splitQueries, ruleNumber,parentIri,parentName);
+  private TTEntity createSubQuery(Query rule, int ruleNumber, String parentIri, String parentName,
+                                  List<TTEntity> splitQueries,
+                                  String mainQueryIri) throws JsonProcessingException {
+    TTEntity subQueryEntity = createQueryEntity(splitQueries, ruleNumber,parentIri,parentName,mainQueryIri);
     Query subQuery= subQueryEntity.get(IM.DEFINITION).asLiteral().objectValue(Query.class);
     if (rule.getAnd() != null) {
       subQuery.getAnd().addAll(rule.getAnd());
@@ -349,12 +360,16 @@ public class EqdToIMQ {
 
 
 
-  private TTEntity createQueryEntity(List<TTEntity> splitQueries, int ruleNumber,String parentIri,String parentName) throws JsonProcessingException {
+  private TTEntity createQueryEntity(List<TTEntity> splitQueries, int ruleNumber,String parentIri,
+                                     String parentName,
+                                     String mainQueryIri) throws JsonProcessingException {
     TTEntity queryEntity= new TTEntity();
-    queryEntity.setIri(namespace+UUID.randomUUID().toString());
+    String iri=namespace+"SUBQ_Rule_"+(ruleNumber+1)+"_"+
+      (mainQueryIri.substring(mainQueryIri.lastIndexOf("#")+1));
+    queryEntity.setIri(iri);
     queryEntity.setScheme(iri(namespace));
     queryEntity.addType(iri(IM.QUERY));
-    queryEntity.setName("Rule " + ruleNumber+" +of "+parentName);
+    queryEntity.setName("Rule " + (ruleNumber+1)+" +of "+parentName);
     splitQueries.add(queryEntity);
     Query query= new Query();
     query.setTypeOf(NAMESPACE.IM+"Patient");

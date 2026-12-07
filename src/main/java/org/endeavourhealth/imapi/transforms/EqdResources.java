@@ -481,6 +481,7 @@ public class EqdResources {
 
     return query;
 
+
   }
 
   private Query getLinkedChildQuery(Query query) throws EQDException{
@@ -754,15 +755,24 @@ public class EqdResources {
     } else if (!CollectionUtils.isEmpty(cv.getLibraryItem())) {
       String valueLabel = "Library value set";
       for (String vset : cv.getLibraryItem()) {
-        ++this.setCounter;
-        String vsetName = "Unnamed library set " + this.setCounter;
-        Node iri = (new Node()).setIri(this.namespace + vset).setName(vsetName);
-        iri.setEntails(Entail.memberOf);
-        pv.addIs(iri);
-        if (!in)
-          pv.setNot(true);
-        pv.setValueLabel(valueLabel);
-        this.createLibraryValueSet(iri.getIri(), vsetName);
+        TTEntity librarySet = EqdToIMQ.getLibraryRefsets().get(namespace + vset);
+        if (librarySet != null) {
+          String vsetName = librarySet.getName();
+          String vsetIri = librarySet.getIri();
+          Node iri = (new Node()).setIri(this.namespace + vsetIri).setName(vsetName);
+          iri.setEntails(Entail.memberOf);
+          pv.addIs(iri);
+        } else {
+          ++this.setCounter;
+          String vsetName = "Unnamed library set " + this.setCounter;
+          Node iri = (new Node()).setIri(this.namespace + vset).setName(vsetName);
+          iri.setEntails(Entail.memberOf);
+          pv.addIs(iri);
+          if (!in)
+            pv.setNot(true);
+          pv.setValueLabel(valueLabel);
+          this.createLibraryValueSet(iri.getIri(), vsetName);
+        }
       }
     } else if (cv.getRangeValue() != null) {
       this.setRangeValue(cv.getRangeValue(), pv);
@@ -1453,7 +1463,6 @@ public class EqdResources {
     TTEntity duplicate = EqdToIMQ.definitionToEntity.get(entailedMembers);
     if (duplicate != null) {
       this.addUsedIn(duplicate);
-      this.updateSetName(duplicate, name);
 
       return duplicate;
     } else {
@@ -1499,7 +1508,8 @@ public class EqdResources {
     }
     StringBuilder name = new StringBuilder();
     if (set.size() > 2) {
-      name = new StringBuilder("Clinical codes..");
+      ++this.setCounter;
+      name = new StringBuilder("Unnamed set "+this.setCounter);
     } else {
       for (Node node : set) {
         if (!name.isEmpty()) name.append(" or ");
