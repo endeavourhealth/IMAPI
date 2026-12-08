@@ -109,7 +109,7 @@ class DataModelRepository {
   fun getRelatedTypes(iri: String): NodeShape {
     val result = getDataModelDisplayProperties(iri, false)
     val sql: String = """
-      Select distinct ?folderOrder ?folder  ?folderName ?type ?typeName   
+      Select distinct ?type ?typeName   
       where {
           Values ?c {<${iri}>}
           ?c rdfs:label ?cName.
@@ -121,37 +121,22 @@ class DataModelRepository {
               filter not exists {?path rdf:type sh:Function}
               ?property1 sh:node ?type.
           }
-          filter not exists {?type im:abstract true}
-          ?type im:isContainedIn ?folder.
-          optional {?folder sh:order ?folderOrder}
-          ?folder rdfs:label ?folderName.
           ?type rdfs:label ?typeName.
       }
-      order by ?folderOrder ?folder ?typeName
+      order by ?typeName
       
       """.trimIndent()
-    val folderMap: MutableMap<String, NodeShape> = mutableMapOf()
     IMDB.getConnection().use { conn ->
       val qry = conn.prepareTupleSparql(sql)
       qry.evaluate().use { rs ->
         while (rs.hasNext()) {
           val bs = rs.next()
-          val folderIri = bs.getValue("folder").stringValue()
-          val folderName = bs.getValue("folderName").stringValue()
           val typeName = bs.getValue("typeName").stringValue()
           val typeIri = bs.getValue("type").stringValue()
-          var folder = folderMap[folderIri]
-          if (folder == null) {
-            folder = NodeShape()
-            folder.setIri(folderIri)
-            folder.setName(folderName)
-            folderMap[folderIri] = folder
-            result.addFolder(folder)
-          }
           val type = NodeShape()
           type.setIri(typeIri)
           type.setName(typeName)
-          folder.addType(type)
+          result.addType(type)
         }
       }
     }
