@@ -3,30 +3,13 @@ package org.endeavourhealth.imapi.transforms.imqtosql
 import org.endeavourhealth.imapi.errorhandling.SQLConversionException
 import org.endeavourhealth.imapi.model.sql.MySQLQuery
 import org.endeavourhealth.imapi.model.sql.MySQLSelect
+import org.endeavourhealth.imapi.model.sql.MySQLWith
 import org.endeavourhealth.imapi.model.sql.quoteIdentifier
 
 internal object DatasetJsonBuilder {
   fun build(newMySqlQuery: MySQLQuery): String {
-    val lastWith = newMySqlQuery.withs.last()
-
-    val selects = if (
-      lastWith.selects.size == 1 &&
-      lastWith.selects.first().name.contains("*")
-    ) {
-      if (lastWith.subQuery != null) {
-        lastWith.subQuery?.selects?.filterNot { it.alias == null || it.alias == ROW_NUMBER_ALIAS }
-      } else {
-        newMySqlQuery.withs
-          .dropLast(1)
-          .last()
-          .selects
-          .filterNot { it.alias == ROW_NUMBER_ALIAS || isEntityKeySelect(it, null) }
-      }
-    } else {
-      lastWith.selects.filterNot { isEntityKeySelect(it, lastWith.entityKeyField) || (it.name.contains("*") && !it.isAggregate) }
-    }
-
-    if (selects == null) throw SQLConversionException("No selects found in last with")
+    val selects = columnSelects(newMySqlQuery.withs, newMySqlQuery.withs.lastIndex)
+      ?: throw SQLConversionException("No selects found in last with")
 
     return buildString {
       append("JSON_OBJECT(\n")
@@ -46,6 +29,21 @@ internal object DatasetJsonBuilder {
       )
       append("\n)")
     }
+  }
+
+  private fun isStarOnly(with: MySQLWith) = with.selects.size == 1 && with.selects.first().name.contains("*")
+
+  /** The named columns the CTE at [index] outputs, looking through CTEs that only re-select an earlier one's rows. */
+  private fun columnSelects(withs: List<MySQLWith>, index: Int): List<MySQLSelect>? {
+    val with = withs.getOrNull(index) ?: return null
+    if (!isStarOnly(with)) {
+      return with.selects.filterNot { isEntityKeySelect(it, with.entityKeyField) || (it.name.contains("*") && !it.isAggregate) }
+    }
+    with.subQuery?.let { sub -> return sub.selects.filterNot { it.alias == null || it.alias == ROW_NUMBER_ALIAS } }
+    val previous = withs.getOrNull(index - 1) ?: return null
+    // e.g. a `then` step (SELECT DISTINCT Latest_x.*) carries the columns of the step it filters
+    if (isStarOnly(previous)) return columnSelects(withs, index - 1)
+    return previous.selects.filterNot { it.alias == ROW_NUMBER_ALIAS || isEntityKeySelect(it, null) }
   }
 
   // the bare key select identifies the row; an aliased one is a requested column
