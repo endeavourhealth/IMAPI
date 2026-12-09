@@ -161,8 +161,31 @@ internal class MatchTreeCompiler(
     for (match in currentMatch.and) {
       addMatchWithsRecursively(match, mySqlQuery)
       if (match.and == null && match.or == null && match.`is` == null) {
-        mySqlQuery.withs.add(buildChainedWith(match, mySqlQuery))
+        addChainedWiths(match, mySqlQuery)
       }
+    }
+  }
+
+  /**
+   * Adds [match]'s step, then one step for each `then` in its chain, each filtering the rows of the step before it.
+   * The logical view moves a `then` inside an and/or into its own sibling match, but leaves one on a match that is not
+   * in such a list (e.g. a report column group: "latest BMI, then it is in the last 15 months").
+   */
+  fun addChainedWiths(match: Query, mySqlQuery: MySQLQuery) {
+    mySqlQuery.withs.add(buildChainedWith(match, mySqlQuery))
+    var current = match
+    while (current.then != null) {
+      val then = current.then
+      if (current.notExists()) {
+        throw SQLConversionException("A notExists match with 'then' must be flattened by the logic optimiser: ${current.`as`}")
+      }
+      if (then.and != null || then.or != null || then.`is` != null) {
+        throw SQLConversionException("A 'then' with and/or/is is not supported: ${then.`as`}")
+      }
+      // a then refines the rows of the match it follows
+      if (then.from == null && then.typeOf == null) then.setFrom(requireAs(current))
+      mySqlQuery.withs.add(buildChainedWith(then, mySqlQuery))
+      current = then
     }
   }
 
@@ -187,6 +210,8 @@ internal class MatchTreeCompiler(
 
         var emitted = false
         if (match.and == null && match.or == null && match.`is` == null) {
+          // the logical view wraps a branch's `then` in an and-group; a bare one here would be silently dropped
+          if (match.then != null) throw SQLConversionException("An 'or' branch with 'then' must be flattened by the logic optimiser: ${match.`as`}")
           branchQuery.withs.add(buildChainedWith(match, branchQuery))
         } else {
           val newWiths = branchQuery.withs.drop(startCount)
@@ -300,7 +325,7 @@ internal class MatchTreeCompiler(
     return join
   }
 
-  fun buildChainedWith(match: Query, mySqlQuery: MySQLQuery): MySQLWith {
+  private fun buildChainedWith(match: Query, mySqlQuery: MySQLQuery): MySQLWith {
     val with = getMySQLWithFromMatch(match, mySqlQuery)
     if (match.orderBy != null || mySqlQuery.withs.isEmpty()) return with
     if (isFromNamedStep(match)) return with

@@ -1,0 +1,102 @@
+{
+  "iri": "http://smartlifehealth.info/smh#0b42458e-7490-4c43-947b-7276184e79d4",
+  "name": "Report column group with a then",
+  "typeOf": {
+    "iri": "http://endhealth.info/im#Patient"
+  },
+  "columnGroup": [
+    {
+      "name": "BMI L15M",
+      "typeOf": {
+        "iri": "http://endhealth.info/im#ClinicalEntry"
+      },
+      "where": {
+        "and": [
+          {
+            "iri": "http://endhealth.info/im#concept",
+            "is": [
+              {
+                "iri": "http://snomed.info/sct#60621009",
+                "name": "Body mass index (observable entity)"
+              }
+            ],
+            "valueLabel": "Body mass index"
+          },
+          {
+            "iri": "http://endhealth.info/im#value",
+            "operator": ">=",
+            "value": "0"
+          }
+        ]
+      },
+      "return": [
+        {
+          "iri": "http://endhealth.info/im#patient",
+          "as": "patient",
+          "nodeRef": "entity"
+        },
+        {
+          "as": "Y-N",
+          "nodeRef": "entity",
+          "case": {
+            "when": [
+              {
+                "exists": true,
+                "then": {
+                  "value": "Y"
+                }
+              }
+            ],
+            "else": {
+              "value": "N"
+            }
+          }
+        }
+      ],
+      "orderBy": {
+        "partition": [
+          {
+            "iri": "http://endhealth.info/im#patient",
+            "name": "patient"
+          }
+        ],
+        "property": [
+          {
+            "iri": "http://endhealth.info/im#effectiveDate",
+            "direction": "descending"
+          }
+        ],
+        "limit": 1
+      },
+      "as": "Latest_Body_mass_index_observable_entity_etc",
+      "then": {
+        "from": "Latest_Body_mass_index_observable_entity_etc",
+        "where": {
+          "iri": "http://endhealth.info/im#effectiveDate",
+          "range": {
+            "from": {
+              "operator": ">=",
+              "value": "-15",
+              "units": {
+                "name": "Months",
+                "iri": "http://endhealth.info/im#Months"
+              }
+            },
+            "to": {
+              "operator": "<=",
+              "value": "-1",
+              "units": {
+                "name": "Days",
+                "iri": "http://endhealth.info/im#Days"
+              }
+            }
+          },
+          "compare": {
+            "parameter": "$searchDate"
+          }
+        },
+        "as": "then_date_is_between_15_Months_inc_and_1_etc"
+      }
+    }
+  ]
+}

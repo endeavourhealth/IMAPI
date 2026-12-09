@@ -1,0 +1,49 @@
+{
+  "iri": "http://smartlifehealth.info/smh#4b7f934c-8705-4aad-84fd-9223c256d4c8",
+  "name": "HF1 | Unresolved diagnosis of heart failure",
+  "typeOf": { "iri": "http://endhealth.info/im#Patient" },
+  "and": [
+    {
+      "typeOf": { "iri": "http://endhealth.info/im#ClinicalEntry" },
+      "where": {
+        "and": [
+          {
+            "iri": "http://endhealth.info/im#concept",
+            "is": [
+              { "iri": "http://snomed.info/sct#999013691000230108", "name": "HF_COD", "entails": "^" },
+              { "iri": "http://snomed.info/sct#999020411000230104", "name": "HFRES_COD", "entails": "^" }
+            ],
+            "shortLabel": "HF_COD_HFRES_COD"
+          },
+          {
+            "iri": "http://endhealth.info/im#problemEpisode",
+            "is": [
+              { "iri": "http://snomed.info/sct#303350001", "name": "Ongoing episode (qualifier value)", "exclude": true },
+              { "iri": "http://endhealth.info/im#1001891000252104", "name": "End of problem", "exclude": true }
+            ]
+          },
+          {
+            "iri": "http://endhealth.info/im#effectiveDate",
+            "operator": "<=",
+            "compare": { "parameter": "$searchDate" }
+          }
+        ]
+      },
+      "orderBy": {
+        "partition": [ { "iri": "http://endhealth.info/im#patient", "name": "patient" } ],
+        "property": [ { "iri": "http://endhealth.info/im#effectiveDate", "direction": "descending" } ],
+        "limit": 1
+      },
+      "as": "Latest_HF_COD_HFRES_COD"
+    },
+    {
+      "from": "Latest_HF_COD_HFRES_COD",
+      "where": {
+        "iri": "http://endhealth.info/im#concept",
+        "is": [ { "iri": "http://snomed.info/sct#999013691000230108", "name": "HF_COD", "entails": "^" } ],
+        "shortLabel": "HF_COD"
+      },
+      "as": "then_HF_COD"
+    }
+  ]
+}

@@ -89,7 +89,7 @@ class IMQtoSQLConverterKotlin @JvmOverloads constructor(
         if (definition.`is` != null) groupQuery.withs.add(matchCompiler.getIsWith(definition, groupQuery))
         matchCompiler.addMatchWithsRecursively(columnGroup, groupQuery)
         if (columnGroup.and == null && columnGroup.or == null && columnGroup.`is` == null) {
-          groupQuery.withs.add(matchCompiler.buildChainedWith(columnGroup, groupQuery))
+          matchCompiler.addChainedWiths(columnGroup, groupQuery)
         }
         if (definition.`return` == null) {
           addResultSelects(groupQuery, DATASET_RESULTS_TABLE, definition)
