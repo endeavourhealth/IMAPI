@@ -1484,8 +1484,8 @@ public class EqdResources {
   private String getNameFromSet(EQDOCValueSet vs, Set<Node> set) throws JsonProcessingException {
     String setText= SharedObjectMapper.INSTANCE.writeValueAsString(set);
     String setHash= HashProducer.getHash(setText);
-    if (EqdToIMQ.getAutoNamedSets().get(setHash) != null) {
-      return EqdToIMQ.getAutoNamedSets().get(namespace + setHash);
+    if (EqdToIMQ.getAutoNamedSets().get(namespace+setHash) != null) {
+      return EqdToIMQ.getAutoNamedSets().get(namespace + setHash)+ " (concept set)";
     }
     if (EqdToIMQ.getInlineSets().get(namespace + vs.getId()) != null) {
       return EqdToIMQ.getInlineSets().get(namespace + vs.getId()).getName();
