@@ -1,6 +1,7 @@
 package org.endeavourhealth.imapi.transforms;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import org.endeavourhealth.imapi.model.search.ClauseDocument;
 import org.endeavourhealth.imapi.utility.HashProducer;
 import org.endeavourhealth.imapi.utility.SharedObjectMapper;
 import lombok.Getter;
@@ -504,7 +505,10 @@ public class EqdResources {
     EQDOCCriterion eqLinkedCriterion = criterionLinked.getCriterion();
     Query childQuery = this.convertCriterion(eqLinkedCriterion,parentQuery);
     Where relationWhere = new Where();
-    addMatchWhere(childQuery, relationWhere);
+    Query compareQuery= childQuery;
+    if (compareQuery.getAnd()!=null)
+      compareQuery= compareQuery.getAnd().getFirst();
+    addMatchWhere(compareQuery, relationWhere);
     EQDOCRelationship eqRelationship = eqCriterion.getLinkedCriterion().getRelationship();
     String table = eqLinkedCriterion.getTable();
     String child = this.getIMPath(table + "/" + eqRelationship.getChildColumn());
@@ -1488,7 +1492,10 @@ public class EqdResources {
       return EqdToIMQ.getAutoNamedSets().get(namespace + setHash)+ " (concept set)";
     }
     if (EqdToIMQ.getInlineSets().get(namespace + vs.getId()) != null) {
-      return EqdToIMQ.getInlineSets().get(namespace + vs.getId()).getName();
+      return EqdToIMQ.getInlineSets().get(namespace + vs.getId()).getName()+" (concept set)";
+    }
+    if (EqdToIMQ.getAutoNamedSets().get(namespace+vs.getId()) != null) {
+      return EqdToIMQ.getAutoNamedSets().get(namespace + vs.getId())+ " (concept set)";
     }
     StringBuilder name = new StringBuilder();
     if (set.size() > 2) {

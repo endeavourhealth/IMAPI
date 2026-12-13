@@ -1,0 +1,80 @@
+{
+  "size" : 30,
+  "query" : {
+    "bool" : {
+      "must" : [ {
+        "bool" : {
+          "should" : [ {
+            "term" : {
+              "label.keyword" : {
+                "value" : "blood press",
+                "boost" : 10.0
+              }
+            }
+          }, {
+            "prefix" : {
+              "keyTerms" : {
+                "value" : "bloodpress",
+                "case_insensitive" : true,
+                "boost" : 6.0
+              }
+            }
+          }, {
+            "match" : {
+              "label.prefix" : {
+                "query" : "blood press",
+                "operator" : "AND",
+                "boost" : 4.0
+              }
+            }
+          }, {
+            "match" : {
+              "terms.prefix" : {
+                "query" : "blood press",
+                "operator" : "AND",
+                "boost" : 2.0
+              }
+            }
+          } ],
+          "minimum_should_match" : "1"
+        }
+      } ],
+      "filter" : [ {
+        "term" : {
+          "status" : {
+            "value" : "active"
+          }
+        }
+      }, {
+        "terms" : {
+          "kind" : [ "CONCEPT", "SET" ]
+        }
+      } ],
+      "should" : [ {
+        "match" : {
+          "label.shingle" : {
+            "query" : "blood press",
+            "boost" : 1.0
+          }
+        }
+      }, {
+        "rank_feature" : {
+          "field" : "weight",
+          "saturation" : {
+            "pivot" : 1000.0
+          },
+          "boost" : 3.0
+        }
+      } ]
+    }
+  },
+  "sort" : [ {
+    "kindRank" : "asc"
+  }, "_score", {
+    "termLength" : "asc"
+  } ],
+  "track_scores" : true,
+  "_source" : {
+    "includes" : [ "id", "kind", "label", "paths", "memberOf", "weight", "usedSetCount", "termLength", "status" ]
+  }
+}

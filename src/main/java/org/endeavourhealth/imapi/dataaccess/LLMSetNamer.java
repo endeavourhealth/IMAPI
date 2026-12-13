@@ -11,10 +11,13 @@ import java.net.http.HttpResponse;
 
 public class LLMSetNamer {
 	private static final ObjectMapper MAPPER = new ObjectMapper();
+  private static String DEFAULT_MODEL="Qwen4-35B-A3B-NVFP4";
 
 
-	public static SetName generateSetName(String apiUrl, String model, String prompt) throws Exception {
-		String jsonPrompt = MAPPER.writeValueAsString(prompt);
+	public static SetName generateSetName(String setId,String prompt) throws Exception {
+		String model = DEFAULT_MODEL;
+    String jsonPrompt = MAPPER.writeValueAsString(prompt);
+    String apiUrl = System.getenv("LLM_BASE_URL");
 		String context =
         "You are an expert at naming and describing concept sets. "+
 				"Return only valid JSON with exactly two fields: name and description. "+

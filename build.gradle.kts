@@ -115,6 +115,7 @@ tasks {
 dependencies {
   implementation(libs.angus.mail)
   implementation(libs.antlr)
+  implementation(libs.anthropic)
   implementation(libs.apache.collections4)
   implementation(libs.apache.poi)
   implementation(libs.apache.text)

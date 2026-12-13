@@ -9,6 +9,7 @@ public class MatchQuery extends OsQuery {
   private String analyzer;
   private Operator operator;
   private Fuzziness fuzziness;
+  private Float boost;
 
   public MatchQuery(String field, String text) {
     this.field = field;
@@ -30,6 +31,11 @@ public class MatchQuery extends OsQuery {
     return this;
   }
 
+  public MatchQuery boost(float boost) {
+    this.boost = boost;
+    return this;
+  }
+
   @Override
   public ObjectNode toJson() {
     ObjectNode node = SharedObjectMapper.INSTANCE.createObjectNode();
@@ -38,6 +44,7 @@ public class MatchQuery extends OsQuery {
     if (analyzer != null) body.put("analyzer", analyzer);
     if (operator != null) body.put("operator", operator.name());
     if (fuzziness != null) body.put("fuzziness", fuzziness.value());
+    if (boost != null) body.put("boost", boost);
     return node;
   }
 }

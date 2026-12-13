@@ -4,6 +4,7 @@ package org.endeavourhealth.imapi.logic.reasoner;
 import org.eclipse.rdf4j.query.BindingSet;
 import org.eclipse.rdf4j.query.TupleQuery;
 import org.eclipse.rdf4j.query.TupleQueryResult;
+import org.endeavourhealth.imapi.dataaccess.AnthropicSetNamer;
 import org.endeavourhealth.imapi.dataaccess.LLMSetNamer;
 import org.endeavourhealth.imapi.dataaccess.databases.IMDB;
 import org.endeavourhealth.imapi.model.tripletree.TTIriRef;
@@ -22,6 +23,7 @@ import java.util.*;
 
 public class SetNamer {
 	public Map<String, QuerySet> unnamedSets= new HashMap<>();
+
 
 	private static final String DEFAULT_MODEL = "Qwen4-35B-A3B-NVFP4";
 
@@ -52,35 +54,70 @@ public class SetNamer {
 	/** The structured response we ask Claude for. The schema is derived from this record. */
 
 
-	public List<TTIriRef> nameAllUnnamedSets(String model) throws IOException {
-		if (model == null)
-      model = DEFAULT_MODEL;
+	public List<TTIriRef> exportAllUnnamedSets(Path output) throws IOException {
+
     System.out.println("Getting unnamed sets");
-		getUnnamedSets();
+    getUnnamedSets();
     List<TTIriRef> namedSets = new ArrayList<>();
-			int i = 0;
-			for (Map.Entry<String, QuerySet> entry : unnamedSets.entrySet()) {
-				i++;
-				String setId = entry.getKey();
-				QuerySet set = entry.getValue();
-				List<String> memberNames = new ArrayList<>();
-				set.members.forEach(m -> memberNames.add(m.getName()));
+    int i = 0;
+    for (Map.Entry<String, QuerySet> entry : unnamedSets.entrySet()) {
+      i++;
+      String setId = entry.getKey();
+      QuerySet set = entry.getValue();
+      List<String> memberNames = new ArrayList<>();
+      set.members.forEach(m -> memberNames.add(m.getName()));
+      try {
+        SetName sn = nameSet(setId,  memberNames);
+        namedSets.add(new TTIriRef().setIri(setId).setName(sn.name())
+          .setDescription(sn.description()));
+        System.out.printf("[%d/%d] %s -> %s%n", i, memberNames.size(), setId, sn.name());
+      } catch (Exception e) {
+        throw new IOException(e.getMessage(), e);
+      }
+    }
+    boolean newFile = !Files.exists(output) || Files.size(output) == 0;
+    try (BufferedWriter out = Files.newBufferedWriter(output, StandardCharsets.UTF_8,
+      StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+      if (newFile) {
+        out.write("set_id,name,description,concept_count");
+        out.newLine();
+      }
+      int q = 0;
+      for (Map.Entry<String, QuerySet> entry : unnamedSets.entrySet()) {
+        q++;
+        String setId = entry.getKey();
+        QuerySet set = entry.getValue();
+        List<String> memberNames = new ArrayList<>();
+        set.members.forEach(m -> memberNames.add(m.getName()));
+        try {
+          TTIriRef namedSet= namedSets.stream()
+            .filter(obj -> obj.getIri().equals(setId))
+            .findFirst().get();
+          out.write(String.join(",", csv(setId), csv(namedSet.getName()), csv(namedSet.getDescription()),
+            String.valueOf(memberNames.size())));
+          out.newLine();
+          out.flush();
+          System.out.printf("[%d/%d] %s -> %s%n", i, memberNames.size(), setId, namedSet.getName());
+        } catch (Exception e)
+        {
+          throw new IOException("Error naming set " + setId + ": " + e.getMessage(), e);
+        }
+      }
+    }
 
-
-				try {
-					SetName sn = nameSet( setId, model,memberNames);
-          namedSets.add(new TTIriRef().setIri(setId).setName(sn.name())
-            .setDescription(sn.description()));
-					System.out.printf("[%d/%d] %s -> %s%n", i, memberNames.size(), setId, sn.name());
-				} catch (Exception e) {
-					throw new IOException(e.getMessage(),e);
-				}
-			}
       return namedSets;
   }
 
+  static String csv(String s) {
+    if (s == null) return "";
+    String clean = s.replace("\r", " ").replace("\n", " ");
+    return (clean.contains(",") || clean.contains("\""))
+      ? "\"" + clean.replace("\"", "\"\"") + "\""
+      : clean;
+  }
 
-	public static  SetName  nameSet(String setId,String model,List<String> concepts) throws Exception {
+
+	public static  SetName  nameSet(String setId,List<String> concepts) throws Exception {
 		StringBuilder prompt = new StringBuilder();
 		prompt.append("Concept set ").append(setId).append(" contains ")
 			.append(concepts.size()).append(" concepts:\n");
@@ -96,8 +133,15 @@ public class SetNamer {
 		}
 
 		 */
-		String url= System.getenv("LLM_BASE_URL");
-		return LLMSetNamer.generateSetName(url, model, prompt.toString());
+    String languageService = System.getenv("LLM_LANGUAGE_SERVICE");
+    if (languageService.equals("LMSTUDIO")) {
+      return LLMSetNamer.generateSetName( setId, prompt.toString());
+    }
+    else if (languageService.equals("ANTHROPIC")) {
+      return AnthropicSetNamer.generateSetName(setId, prompt.toString());
+    }
+    else
+      return null;
 	}
 
 
