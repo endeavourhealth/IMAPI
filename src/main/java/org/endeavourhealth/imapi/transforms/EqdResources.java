@@ -1,6 +1,8 @@
 package org.endeavourhealth.imapi.transforms;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
+import org.endeavourhealth.imapi.model.search.ClauseDocument;
+import org.endeavourhealth.imapi.utility.HashProducer;
 import org.endeavourhealth.imapi.utility.SharedObjectMapper;
 import lombok.Getter;
 import lombok.Setter;
@@ -481,6 +483,7 @@ public class EqdResources {
 
     return query;
 
+
   }
 
   private Query getLinkedChildQuery(Query query) throws EQDException{
@@ -502,7 +505,10 @@ public class EqdResources {
     EQDOCCriterion eqLinkedCriterion = criterionLinked.getCriterion();
     Query childQuery = this.convertCriterion(eqLinkedCriterion,parentQuery);
     Where relationWhere = new Where();
-    addMatchWhere(childQuery, relationWhere);
+    Query compareQuery= childQuery;
+    if (compareQuery.getAnd()!=null)
+      compareQuery= compareQuery.getAnd().getFirst();
+    addMatchWhere(compareQuery, relationWhere);
     EQDOCRelationship eqRelationship = eqCriterion.getLinkedCriterion().getRelationship();
     String table = eqLinkedCriterion.getTable();
     String child = this.getIMPath(table + "/" + eqRelationship.getChildColumn());
@@ -754,15 +760,24 @@ public class EqdResources {
     } else if (!CollectionUtils.isEmpty(cv.getLibraryItem())) {
       String valueLabel = "Library value set";
       for (String vset : cv.getLibraryItem()) {
-        ++this.setCounter;
-        String vsetName = "Unnamed library set " + this.setCounter;
-        Node iri = (new Node()).setIri(this.namespace + vset).setName(vsetName);
-        iri.setEntails(Entail.memberOf);
-        pv.addIs(iri);
-        if (!in)
-          pv.setNot(true);
-        pv.setValueLabel(valueLabel);
-        this.createLibraryValueSet(iri.getIri(), vsetName);
+        TTEntity librarySet = EqdToIMQ.getLibraryRefsets().get(namespace + vset);
+        if (librarySet != null) {
+          String vsetName = librarySet.getName();
+          String vsetIri = librarySet.getIri();
+          Node iri = (new Node()).setIri(vsetIri).setName(vsetName);
+          iri.setEntails(Entail.memberOf);
+          pv.addIs(iri);
+        } else {
+          ++this.setCounter;
+          String vsetName = "Unnamed library set " + this.setCounter;
+          Node iri = (new Node()).setIri(this.namespace + vset).setName(vsetName);
+          iri.setEntails(Entail.memberOf);
+          pv.addIs(iri);
+          if (!in)
+            pv.setNot(true);
+          pv.setValueLabel(valueLabel);
+          this.createLibraryValueSet(iri.getIri(), vsetName);
+        }
       }
     } else if (cv.getRangeValue() != null) {
       this.setRangeValue(cv.getRangeValue(), pv);
@@ -1191,7 +1206,7 @@ public class EqdResources {
             }
           }
           Set<Node> conceptContent = setContent.stream().filter(c -> c.getEntails()!=Entail.memberOf).collect(Collectors.toSet());
-          TTEntity valueSet = this.createValueSet(vs, conceptContent);
+          TTEntity valueSet = this.createValueSet(vs, null,conceptContent);
           pv.addIs((new Node()).setIri(valueSet.getIri()).setName(valueSet.getName()).setEntails(Entail.memberOf));
           if (!in) pv.setNot(true);
           pv.setValueLabel(valueSet.getName() + exclusions);
@@ -1415,91 +1430,78 @@ public class EqdResources {
     this.document.addEntity(valueSet);
   }
 
-  private void updateSetName(TTEntity setName, String thisName) {
-    String currentName = setName.getName();
-    if (currentName == null) {
-      setName.setName(thisName);
-    } else if (thisName != null && !currentName.contains(thisName)) {
-      setName.setName(currentName.split(" (set)")[0] + " ... (set");
+
+
+  private TTEntity createValueSet(EQDOCValueSet vs, Query definition,Set<Node> setContent) throws JsonProcessingException {
+    String setText;
+    if (definition==null){
+      setText= SharedObjectMapper.INSTANCE.writeValueAsString(setContent);
     }
-
-  }
-
-  private TTEntity createValueSet(EQDOCValueSet vs, Query definition, Set<Node> setContent) throws JsonProcessingException {
+    else setText=SharedObjectMapper.INSTANCE.writeValueAsString(definition);
+    String setHash= HashProducer.getHash(setText);
     String description = vs.getDescription();
-    String name = description == null ? this.getNameFromSet(vs, setContent) : description;
-    String entailedMembers = SharedObjectMapper.INSTANCE.writeValueAsString(definition);
-    TTEntity duplicate = EqdToIMQ.definitionToEntity.get(entailedMembers);
+    String name;
+    if (description!=null){
+      name= description;
+    }
+    else name= this.getNameFromSet(vs, setContent);
+    if (vs.getClusterCode()!=null){
+      for (String clusterCode : vs.getClusterCode()){
+        if (!clusterCode.equals("FlattenedCodeList")){
+          name= name+" "+clusterCode;
+        }
+      }
+    }
+    name=name+" (concept set)";
+    TTEntity duplicate = EqdToIMQ.getHashedSets().get(setHash);
     if (duplicate != null) {
       this.addUsedIn(duplicate);
       return duplicate;
     } else {
       TTEntity valueSet = new TTEntity()
-        .setIri(namespace + vs.getId())
+        .setIri(namespace + setHash)
         .setName(name)
         .setScheme(iri(namespace))
-        .addType(iri(IM.CONCEPT_SET))
-        .set(iri(IM.DEFINITION), TTLiteral.literal(definition));
+        .addType(iri(IM.CONCEPT_SET));
+      if (definition!=null)
+        valueSet.set(iri(IM.DEFINITION), TTLiteral.literal(definition));
+      if (setContent!=null&&!setContent.isEmpty()){
+        for (Node node : setContent) {
+          TTNode instance = new TTNode();
+          valueSet.addObject(iri(IM.ENTAILED_MEMBER), instance);
+          instance.set(IM.IS.toString(), iri(node.getIri()));
+          if (node.isExclude()) {
+            instance.set(iri(IM.EXCLUDE), TTLiteral.literal(true));
+          }
+          if (node.getEntails() != null){
+            instance.set(iri(IM.ENTAILMENT), TTLiteral.literal(node.getEntails().getValue()));
+          }
+        }
+      }
       this.addUsedIn(valueSet);
       this.document.addEntity(valueSet);
+      EqdToIMQ.getHashedSets().put(setHash, valueSet);
       return valueSet;
     }
+
   }
 
-  private TTEntity createValueSet(EQDOCValueSet vs, Set<Node> setContent) throws JsonProcessingException {
-    String description = vs.getDescription();
-    String name = description == null ? this.getNameFromSet(vs, setContent) : description;
-    String entailedMembers = SharedObjectMapper.INSTANCE.writeValueAsString(setContent);
-    TTEntity duplicate = EqdToIMQ.definitionToEntity.get(entailedMembers);
-    if (duplicate != null) {
-      this.addUsedIn(duplicate);
-      this.updateSetName(duplicate, name);
-
-      return duplicate;
-    } else {
-      TTEntity valueSet = new TTEntity()
-        .setIri(namespace + vs.getId()).setName(name).addType(iri(IM.CONCEPT_SET));
-      valueSet.setScheme(iri(namespace));
-      if (this.columnGroup != null) {
-        queryEntity.addObject(iri(IM.USES), iri(valueSet.getIri()));
-      } else {
-        String usedIn = activeReport;
-        if (EqdToIMQ.versionMap.containsKey(usedIn)) {
-          usedIn = EqdToIMQ.versionMap.get(usedIn);
-        }
-        queryEntity.addObject(iri(IM.USES), iri(valueSet.getIri()));
-      }
-
-      for (Node node : setContent) {
-        TTNode instance = new TTNode();
-        valueSet.addObject(iri(IM.ENTAILED_MEMBER), instance);
-        instance.set(IM.IS.toString(), iri(node.getIri()));
-        if (node.isExclude()) {
-          instance.set(iri(IM.EXCLUDE), TTLiteral.literal(true));
-        }
-        if (node.getEntails() != null){
-          instance.set(iri(IM.ENTAILMENT), TTLiteral.literal(node.getEntails().getValue()));
-      }
-
-
-      }
-
-      EqdToIMQ.definitionToEntity.put(entailedMembers, valueSet);
-      this.document.addEntity(valueSet);
-      return valueSet;
-    }
-  }
-
-  private String getNameFromSet(EQDOCValueSet vs, Set<Node> set) {
-    if (EqdToIMQ.getAutoNamedSets().get(namespace + vs.getId()) != null) {
-      return EqdToIMQ.getAutoNamedSets().get(namespace + vs.getId());
+  private String getNameFromSet(EQDOCValueSet vs, Set<Node> set) throws JsonProcessingException {
+    String setText= SharedObjectMapper.INSTANCE.writeValueAsString(set);
+    String setHash= HashProducer.getHash(setText);
+    if (EqdToIMQ.getAutoNamedSets().get(namespace+setHash) != null) {
+      return EqdToIMQ.getAutoNamedSets().get(namespace + setHash);
     }
     if (EqdToIMQ.getInlineSets().get(namespace + vs.getId()) != null) {
       return EqdToIMQ.getInlineSets().get(namespace + vs.getId()).getName();
     }
+    if (EqdToIMQ.getAutoNamedSets().get(namespace+vs.getId()) != null) {
+      return EqdToIMQ.getAutoNamedSets().get(namespace + vs.getId());
+    }
     StringBuilder name = new StringBuilder();
     if (set.size() > 2) {
-      name = new StringBuilder("Clinical codes..");
+      ++this.setCounter;
+      name = new StringBuilder("Unnamed set "+this.setCounter);
     } else {
       for (Node node : set) {
         if (!name.isEmpty()) name.append(" or ");

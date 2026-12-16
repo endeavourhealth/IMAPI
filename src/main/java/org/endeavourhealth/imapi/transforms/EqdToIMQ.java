@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.Getter;
 import lombok.Setter;
 import org.endeavourhealth.imapi.model.imq.*;
+import org.endeavourhealth.imapi.model.tripletree.*;
 import org.endeavourhealth.imapi.queryengine.LogicOptimizer;
 import org.endeavourhealth.imapi.logic.service.QueryService;
 import org.endeavourhealth.imapi.model.customexceptions.EQDException;
@@ -13,9 +14,6 @@ import org.endeavourhealth.imapi.transforms.eqd.EQDOCCriterion;
 import org.endeavourhealth.imapi.transforms.eqd.EQDOCFolder;
 import org.endeavourhealth.imapi.transforms.eqd.EQDOCReport;
 import org.endeavourhealth.imapi.transforms.eqd.EnquiryDocument;
-import org.endeavourhealth.imapi.model.tripletree.TTDocument;
-import org.endeavourhealth.imapi.model.tripletree.TTEntity;
-import org.endeavourhealth.imapi.model.tripletree.TTLiteral;
 import org.endeavourhealth.imapi.vocabulary.IM;
 import org.endeavourhealth.imapi.vocabulary.NAMESPACE;
 import org.slf4j.Logger;
@@ -28,7 +26,6 @@ import static org.endeavourhealth.imapi.model.tripletree.TTIriRef.iri;
 
 public class EqdToIMQ {
   protected static final Set<String> gmsPatients = new HashSet<>();
-  protected static final Map<String, TTEntity> definitionToEntity = new HashMap<>();
   protected static final Map<String, TTEntity> setIriToEntity = new HashMap<>();
   protected static final Map<String, String> versionMap = new HashMap<>();
   private static final Logger log = LoggerFactory.getLogger(EqdToIMQ.class);
@@ -43,6 +40,9 @@ public class EqdToIMQ {
   @Setter
   @Getter
   private static Map<String, EQDOCCriterion> libraryItems;
+  private static Map<String, TTEntity> libraryRefsets;
+  @Getter
+  private static Map<String,TTEntity> hashedSets = new HashMap<>();
   @Getter
   private static Map<String, TTEntity> inlineSets = new HashMap<>();
   private final Map<String, Query> criteriaLibrary = new HashMap<>();
@@ -66,6 +66,13 @@ public class EqdToIMQ {
     gmsPatients.add("591C5738-2F6B-4A6F-A2B3-05FA538A1B3B");
   }
 
+  public static void setLibraryRefsets(Map<String, TTEntity> libraryRefsets) {
+    EqdToIMQ.libraryRefsets = libraryRefsets;
+  }
+
+  public static Map<String, TTEntity> getLibraryRefsets() {
+    return libraryRefsets;
+  }
 
   public static void addInlineSets(String setIri, TTEntity entity) {
     inlineSets.put(setIri, entity);
@@ -282,7 +289,7 @@ public class EqdToIMQ {
       for (TTEntity report : this.document.getEntities()) {
         if (report.get(IM.DEFINITION) != null) {
           Query query = report.get(IM.DEFINITION).asLiteral().objectValue(Query.class);
-          this.checkGms(query);
+          this.checkGms(query,report);
           queryService.checkDependency(report,query);
           report.set(IM.DEFINITION.asIri(), TTLiteral.literal(query));
         }
@@ -313,10 +320,11 @@ public class EqdToIMQ {
     mainQuery.setRule(null);
     mainQuery.addRule(query.getRule().getFirst());
     String parentIri = query.getIs().getIri();
+    String mainQueryIri = queryEntity.getIri();
     for (int ruleNumber = 1; ruleNumber < query.getRule().size(); ruleNumber++) {
       Query rule = query.getRule().get(ruleNumber);
       if (rule.getAnd()!=null || rule.getOr()!=null) {
-        TTEntity subEntity = createSubQuery(rule, ruleNumber, parentIri, queryEntity.getName(), splitQueries);
+        TTEntity subEntity = createSubQuery(rule, ruleNumber, parentIri, queryEntity.getName(), splitQueries,mainQueryIri);
         Query newRule= new Query()
           .setIs(new Node().setIri(subEntity.getIri()).setCohort(true).setName(subEntity.getName()))
           .setIfTrue(rule.getIfTrue())
@@ -331,8 +339,10 @@ public class EqdToIMQ {
     queryEntity.set(IM.DEFINITION, TTLiteral.literal(mainQuery));
   }
 
-  private TTEntity createSubQuery(Query rule, int ruleNumber, String parentIri, String parentName, List<TTEntity> splitQueries) throws JsonProcessingException {
-    TTEntity subQueryEntity = createQueryEntity(splitQueries, ruleNumber,parentIri,parentName);
+  private TTEntity createSubQuery(Query rule, int ruleNumber, String parentIri, String parentName,
+                                  List<TTEntity> splitQueries,
+                                  String mainQueryIri) throws JsonProcessingException {
+    TTEntity subQueryEntity = createQueryEntity(splitQueries, ruleNumber,parentIri,parentName,mainQueryIri);
     Query subQuery= subQueryEntity.get(IM.DEFINITION).asLiteral().objectValue(Query.class);
     if (rule.getAnd() != null) {
       subQuery.getAnd().addAll(rule.getAnd());
@@ -348,12 +358,16 @@ public class EqdToIMQ {
 
 
 
-  private TTEntity createQueryEntity(List<TTEntity> splitQueries, int ruleNumber,String parentIri,String parentName) throws JsonProcessingException {
+  private TTEntity createQueryEntity(List<TTEntity> splitQueries, int ruleNumber,String parentIri,
+                                     String parentName,
+                                     String mainQueryIri) throws JsonProcessingException {
     TTEntity queryEntity= new TTEntity();
-    queryEntity.setIri(namespace+UUID.randomUUID().toString());
+    String iri=namespace+"SUBQ_Rule_"+(ruleNumber+1)+"_"+
+      (mainQueryIri.substring(mainQueryIri.lastIndexOf("#")+1));
+    queryEntity.setIri(iri);
     queryEntity.setScheme(iri(namespace));
     queryEntity.addType(iri(IM.QUERY));
-    queryEntity.setName("Rule " + ruleNumber+" +of "+parentName);
+    queryEntity.setName("Rule " + (ruleNumber+1)+" +of "+parentName);
     splitQueries.add(queryEntity);
     Query query= new Query();
     query.setTypeOf(NAMESPACE.IM+"Patient");
@@ -396,26 +410,32 @@ public class EqdToIMQ {
   }
 
 
-  private void checkGms(Query query) {
+  private void checkGms(Query query,TTEntity report) {
     if (query.getRule() != null) {
       for (Query subQuery : query.getRule()) {
-        this.checkGmsClause(subQuery);
+        this.checkGmsClause(subQuery,report);
       }
     }
 
     if (query.getColumnGroup() != null) {
       for (Query subQuery : query.getColumnGroup()) {
-        this.checkGmsClause(subQuery);
+        this.checkGmsClause(subQuery,report);
       }
     }
 
   }
 
-  private void checkGmsClause(Query query) {
+  private void checkGmsClause(Query query,TTEntity report) {
     if (query.getIs() != null) {
       Node node = query.getIs();
       if (gmsPatients.contains(node.getIri())) {
+        String oldIri= node.getIri();
         node.setIri(NAMESPACE.IM + "Q_RegisteredGMS").setName("Registered and GP for GMS services on the reference date");
+        TTArray dependents = report.get(iri(IM.DEPENDENT_ON));
+        if (dependents != null) {
+          dependents.remove(iri(oldIri));
+          report.addObject(iri(IM.DEPENDENT_ON), iri(node.getIri()));
+        }
       }
     }
   }

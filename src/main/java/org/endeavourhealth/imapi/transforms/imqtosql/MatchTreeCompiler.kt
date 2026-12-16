@@ -161,8 +161,31 @@ internal class MatchTreeCompiler(
     for (match in currentMatch.and) {
       addMatchWithsRecursively(match, mySqlQuery)
       if (match.and == null && match.or == null && match.`is` == null) {
-        mySqlQuery.withs.add(buildChainedWith(match, mySqlQuery))
+        addChainedWiths(match, mySqlQuery)
       }
+    }
+  }
+
+  /**
+   * Adds [match]'s step, then one step for each `then` in its chain, each filtering the rows of the step before it.
+   * The logical view moves a `then` inside an and/or into its own sibling match, but leaves one on a match that is not
+   * in such a list (e.g. a report column group: "latest BMI, then it is in the last 15 months").
+   */
+  fun addChainedWiths(match: Query, mySqlQuery: MySQLQuery) {
+    mySqlQuery.withs.add(buildChainedWith(match, mySqlQuery))
+    var current = match
+    while (current.then != null) {
+      val then = current.then
+      if (current.notExists()) {
+        throw SQLConversionException("A notExists match with 'then' must be flattened by the logic optimiser: ${current.`as`}")
+      }
+      if (then.and != null || then.or != null || then.`is` != null) {
+        throw SQLConversionException("A 'then' with and/or/is is not supported: ${then.`as`}")
+      }
+      // a then refines the rows of the match it follows
+      if (then.from == null && then.typeOf == null) then.setFrom(requireAs(current))
+      mySqlQuery.withs.add(buildChainedWith(then, mySqlQuery))
+      current = then
     }
   }
 
@@ -187,6 +210,8 @@ internal class MatchTreeCompiler(
 
         var emitted = false
         if (match.and == null && match.or == null && match.`is` == null) {
+          // the logical view wraps a branch's `then` in an and-group; a bare one here would be silently dropped
+          if (match.then != null) throw SQLConversionException("An 'or' branch with 'then' must be flattened by the logic optimiser: ${match.`as`}")
           branchQuery.withs.add(buildChainedWith(match, branchQuery))
         } else {
           val newWiths = branchQuery.withs.drop(startCount)
@@ -236,11 +261,12 @@ internal class MatchTreeCompiler(
     if (match.typeOf?.iri != null) {
       with.table = getTableFromTypeAndProperty(match.typeOf.iri, null)
     } else if (match.from != null) {
+      // `from` names an earlier step: filter that step's rows (its CTE), not the base table the step was built on,
+      // otherwise e.g. "latest HYP/HYPRES code, then that code is HYP" becomes "has any HYP code"
       val keptWith = keepAsMap[match.from]
-      with.table = mySQLQuery.nodeToTableMap[match.from] ?: run {
-        val kw = keptWith ?: throw SQLConversionException("Table not found: ${match.from}")
-        kw.table.copy(table = kw.alias.trim('`'))
-      }
+      with.table = keptWith?.let { it.table.copy(table = it.alias.trim('`')) }
+        ?: mySQLQuery.nodeToTableMap[match.from]
+          ?: throw SQLConversionException("Table not found: ${match.from}")
       with.isCarrierAliased = keptWith?.isCarrierAliased ?: false
     } else {
       with.table = queryTypeOfTable
@@ -299,10 +325,10 @@ internal class MatchTreeCompiler(
     return join
   }
 
-  fun buildChainedWith(match: Query, mySqlQuery: MySQLQuery): MySQLWith {
+  private fun buildChainedWith(match: Query, mySqlQuery: MySQLQuery): MySQLWith {
     val with = getMySQLWithFromMatch(match, mySqlQuery)
     if (match.orderBy != null || mySqlQuery.withs.isEmpty()) return with
-    if (isFromNamedStep(match, mySqlQuery)) return with
+    if (isFromNamedStep(match)) return with
     val previous = mySqlQuery.withs.last()
     return if (match.notExists()) {
       wrapNotExistsMatch(with, previous)
@@ -312,9 +338,10 @@ internal class MatchTreeCompiler(
     }
   }
 
-  private fun isFromNamedStep(match: Query, mySqlQuery: MySQLQuery): Boolean {
+  /** A match reading `from` an earlier step's CTE already holds only that step's rows, so it is not joined to the previous step. */
+  private fun isFromNamedStep(match: Query): Boolean {
     val from = match.from ?: return false
-    return mySqlQuery.nodeToTableMap[from] == null && keepAsMap.containsKey(from)
+    return keepAsMap.containsKey(from)
   }
 
   private fun wrapNotExistsMatch(with: MySQLWith, previous: MySQLWith): MySQLWith {

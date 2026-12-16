@@ -1,0 +1,40 @@
+{
+  "size" : 30,
+  "query" : {
+    "bool" : {
+      "must" : [ {
+        "multi_match" : {
+          "query" : "blod presure",
+          "fields" : [ "label^3", "terms" ],
+          "fuzziness" : "AUTO",
+          "prefix_length" : 1,
+          "operator" : "AND"
+        }
+      } ],
+      "filter" : [ {
+        "term" : {
+          "status" : {
+            "value" : "active"
+          }
+        }
+      } ],
+      "should" : [ {
+        "rank_feature" : {
+          "field" : "weight",
+          "saturation" : {
+            "pivot" : 1000.0
+          }
+        }
+      } ]
+    }
+  },
+  "sort" : [ {
+    "kindRank" : "asc"
+  }, "_score", {
+    "termLength" : "asc"
+  } ],
+  "track_scores" : true,
+  "_source" : {
+    "includes" : [ "id", "kind", "label", "paths", "memberOf", "weight", "usedSetCount", "termLength", "status" ]
+  }
+}

@@ -1,4 +1,5 @@
 [versions]
+anthropic = "3.16.0"
 angusMail = "2.0.5"
 antlr = "4.13.1"
 apacheCollections4 = "4.4"
@@ -42,6 +43,7 @@ mysqlConncector = "9.2.0"
 
 [libraries]
 # Implementation
+anthropic = { module = "com.anthropic:anthropic-java", version.ref = "anthropic" }
 angus-mail = { module = "org.eclipse.angus:angus-mail", version.ref = "angusMail" }
 antlr = { module = "org.antlr:antlr4-runtime", version.ref = "antlr" }
 apache-collections4 = { module = "org.apache.commons:commons-collections4", version.ref = "apacheCollections4" }

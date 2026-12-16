@@ -10,6 +10,7 @@ import org.endeavourhealth.imapi.model.imq.*;
 import org.endeavourhealth.imapi.model.tripletree.TTDocument;
 import org.endeavourhealth.imapi.model.tripletree.TTEntity;
 import org.endeavourhealth.imapi.model.tripletree.TTLiteral;
+import org.endeavourhealth.imapi.utility.HashProducer;
 import org.endeavourhealth.imapi.utility.SharedObjectMapper;
 import org.endeavourhealth.imapi.vocabulary.GRAPH;
 import org.endeavourhealth.imapi.vocabulary.IM;
@@ -29,11 +30,8 @@ public class SparqlOptimizer {
   public static String getHash(List<Node> is) throws QueryException {
     is.sort(Comparator.comparing(Node::getIri));
     try {
-
       String isString = SharedObjectMapper.INSTANCE.writeValueAsString(is);
-      MessageDigest digest = MessageDigest.getInstance("SHA-256");
-      byte[] hash = digest.digest(isString.getBytes(StandardCharsets.UTF_8));
-      return HexFormat.of().formatHex(hash);
+      return HashProducer.getHash(isString);
     } catch (Exception e) {
       throw new QueryException(e.getMessage(), e);
     }

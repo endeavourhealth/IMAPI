@@ -8,6 +8,7 @@ import org.endeavourhealth.imapi.model.imq.Where
 import org.endeavourhealth.imapi.model.sql.Field
 import org.endeavourhealth.imapi.model.sql.MySQLBoolWhere
 import org.endeavourhealth.imapi.model.sql.MySQLCompareWhere
+import org.endeavourhealth.imapi.model.sql.MySQLConceptNotInWhere
 import org.endeavourhealth.imapi.model.sql.MySQLJoin
 import org.endeavourhealth.imapi.model.sql.MySQLPropertyIsNullWhere
 import org.endeavourhealth.imapi.model.sql.MySQLPropertyIsWhere
@@ -83,18 +84,31 @@ internal class WhereClauseCompiler(
 
     return when {
       where.`is` != null -> {
-        val (conceptJoins, conceptAlias) = addWhereConceptJoin(currentTable, field, with)
-        for (join in conceptJoins) {
-          if (!with.joins.contains(join)) with.joins.add(join)
+        // `is` entries flagged exclude are concepts the value must NOT be (e.g. episodicity not "Ongoing")
+        val (excluded, included) = where.`is`.partition { it.isExclude }
+        val conditions = mutableListOf<MySQLWhere>()
+        if (included.isNotEmpty() || excluded.isEmpty()) {
+          val (conceptJoins, conceptAlias) = addWhereConceptJoin(currentTable, field, with)
+          for (join in conceptJoins) {
+            if (!with.joins.contains(join)) with.joins.add(join)
+          }
+          conditions.add(
+            MySQLPropertyIsWhere(
+              field,
+              included,
+              "=",
+              not = where.isNot,
+              table = tableRef,
+              conceptTable = conceptAlias,
+            )
+          )
         }
-        MySQLPropertyIsWhere(
-          field,
-          where.`is`,
-          "=",
-          not = where.isNot,
-          table = tableRef,
-          conceptTable = conceptAlias,
-        )
+        if (excluded.isNotEmpty()) {
+          // only excluded concepts: no join to the concept table, so rows with no concept recorded are kept
+          val column = if (field.contains('.')) field else qualifyField(currentTable.alias ?: currentTable.table, field)
+          conditions.add(MySQLConceptNotInWhere(column, excluded, conceptTctTable()))
+        }
+        conditions.singleOrNull() ?: MySQLBoolWhere(and = conditions)
       }
 
       where.range != null -> {
@@ -291,6 +305,9 @@ internal class WhereClauseCompiler(
 
   private fun getRelativeProperty(table: Table, right: ValueSource): String? =
     right.iri?.let { getPropertyNameByTableAndPropertyIri(table, it).field } ?: right.propertyRef
+
+  /** The concept closure table, as mapped (e.g. dataset.concept_tct). */
+  private fun conceptTctTable(): String = getTableFromTypeAndProperty(IM.CONCEPT.toString() + "TCT", null).table
 
   private fun addWhereConceptJoin(
     table: Table,

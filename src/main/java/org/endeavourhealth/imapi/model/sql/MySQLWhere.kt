@@ -219,16 +219,7 @@ class MySQLPropertyIsWhere(
 
   override fun baseSql(): String {
     val blocks = values.map { node ->
-      val iri = node.iri
-      val selfValue =
-        if (node.entails!= Entail.descendantsOf && node.entails!= Entail.ancestorsOf && node.entails!=Entail.descendantsOrSelfOf
-          && node.entails!=Entail.memberOf) 1 else 0
-      val base = if (selfValue == 0) "$conceptTable.parent $operator ${quoteSqlString(iri)}"
-      else """(
-        $conceptTable.parent $operator ${quoteSqlString(iri)}
-        AND $conceptTable.self = $selfValue
-      )
-      """.trimIndent()
+      val base = conceptMatchSql(conceptTable, node, operator)
       if (not == true) "NOT ($base)" else base
     }
     val sql = blocks.joinToString(" OR ", prefix = "(", postfix = ")")
@@ -239,4 +230,46 @@ class MySQLPropertyIsWhere(
     }
     return resolved
   }
+}
+
+/**
+ * The condition that a row of [conceptTable] (the concept closure table, one row per concept/ancestor pair) matches
+ * [node]: the concept or its descendants when [node] has an entailment, otherwise the concept itself.
+ */
+internal fun conceptMatchSql(conceptTable: String, node: Node, operator: String = "="): String {
+  val iri = node.iri
+  val selfValue =
+    if (node.entails != Entail.descendantsOf && node.entails != Entail.ancestorsOf && node.entails != Entail.descendantsOrSelfOf
+      && node.entails != Entail.memberOf) 1 else 0
+  // the literal's line indentation is kept as it was, so the generated SQL text is unchanged
+  return if (selfValue == 0) "$conceptTable.parent $operator ${quoteSqlString(iri)}"
+  else """(
+        $conceptTable.parent $operator ${quoteSqlString(iri)}
+        AND $conceptTable.self = $selfValue
+      )
+      """.trimIndent()
+}
+
+/**
+ * The concept in [column] is none of the excluded [values] (`is` entries with `exclude: true`). It is a NOT EXISTS
+ * lookup rather than a join to the concept table, so a row with no concept recorded (NULL [column]) is kept, and the
+ * concept's other ancestors cannot satisfy it.
+ */
+class MySQLConceptNotInWhere(
+  val column: String,
+  val values: List<Node>,
+  val conceptTable: String,
+  override val args: Map<String, String>? = null,
+  override var and: MutableList<MySQLWhere>? = null,
+  override var or: MutableList<MySQLWhere>? = null,
+  override val not: Boolean? = false,
+  override val table: String? = null,
+) : MySQLWhere {
+  override val property: String? = null
+  override val sqlTemplate: String
+    get() {
+      val alias = "excluded_concept"
+      val matches = values.joinToString(" OR ", prefix = "(", postfix = ")") { conceptMatchSql(alias, it) }
+      return "NOT EXISTS (\n    SELECT 1 FROM $conceptTable $alias\n    WHERE $alias.im1dbid = $column AND $matches\n  )"
+    }
 }

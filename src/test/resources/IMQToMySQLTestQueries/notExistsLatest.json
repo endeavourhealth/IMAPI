@@ -1,0 +1,63 @@
+{
+  "iri": "http://smartlifehealth.info/smh#8b5d50ca-a28f-4a25-b628-8468f73756f4",
+  "name": "DM017 | Diabetes Register",
+  "typeOf": { "iri": "http://endhealth.info/im#Patient" },
+  "and": [
+    {
+      "typeOf": { "iri": "http://endhealth.info/im#ClinicalEntry" },
+      "where": {
+        "and": [
+          {
+            "iri": "http://endhealth.info/im#concept",
+            "is": [ { "iri": "http://snomed.info/sct#999004691000230108", "name": "DM_COD", "entails": "^" } ],
+            "shortLabel": "DM_COD"
+          },
+          {
+            "iri": "http://endhealth.info/im#effectiveDate",
+            "operator": "<=",
+            "compare": { "parameter": "$searchDate" }
+          }
+        ]
+      },
+      "orderBy": {
+        "partition": [ { "iri": "http://endhealth.info/im#patient", "name": "patient" } ],
+        "property": [ { "iri": "http://endhealth.info/im#effectiveDate", "direction": "descending" } ],
+        "limit": 1
+      },
+      "as": "Latest_DM_COD_lte"
+    },
+    {
+      "notExists": true,
+      "typeOf": { "iri": "http://endhealth.info/im#ClinicalEntry" },
+      "where": {
+        "and": [
+          {
+            "iri": "http://endhealth.info/im#concept",
+            "is": [ { "iri": "http://snomed.info/sct#999003371000230102", "name": "DMRES_COD", "entails": "^" } ],
+            "shortLabel": "DMRES_COD"
+          },
+          {
+            "iri": "http://endhealth.info/im#effectiveDate",
+            "operator": "<=",
+            "compare": { "parameter": "$searchDate" }
+          },
+          {
+            "iri": "http://endhealth.info/im#effectiveDate",
+            "operator": ">",
+            "compare": {
+              "iri": "http://endhealth.info/im#effectiveDate",
+              "nodeRef": "Latest_DM_COD_lte",
+              "propertyRef": "effectiveDate"
+            }
+          }
+        ]
+      },
+      "orderBy": {
+        "partition": [ { "iri": "http://endhealth.info/im#patient", "name": "patient" } ],
+        "property": [ { "iri": "http://endhealth.info/im#effectiveDate", "direction": "descending" } ],
+        "limit": 1
+      },
+      "as": "not_Latest_DMRES_COD"
+    }
+  ]
+}

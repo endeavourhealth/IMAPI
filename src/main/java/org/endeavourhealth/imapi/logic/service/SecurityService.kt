@@ -10,6 +10,7 @@ import org.endeavourhealth.imapi.model.workflow.roleRequest.UserRole
 import org.endeavourhealth.imapi.security.CasdoorClient
 import org.endeavourhealth.imapi.security.CasdoorUserMapper
 import org.endeavourhealth.imapi.vocabulary.NAMESPACE
+import org.slf4j.LoggerFactory
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException
 import org.springframework.security.authentication.BadCredentialsException
@@ -26,6 +27,8 @@ import java.util.function.Supplier
  */
 @Component
 class SecurityService(private val casdoor: Supplier<CasdoorClient> = Supplier { CasdoorClient.getInstance() }) {
+  private val log = LoggerFactory.getLogger(SecurityService::class.java)
+
   val user: User
     /** The signed-in user. Calls made with an application (client credentials) token get a user with no roles or namespaces.  */
     @Throws(UserNotFoundException::class)
@@ -96,9 +99,10 @@ class SecurityService(private val casdoor: Supplier<CasdoorClient> = Supplier { 
   /** Requires that the Casdoor enforcer permits the signed-in user to perform `action` on `resource`.  */
   fun requiresPermission(resource: Resource, action: Action) {
     val user = signedInUser()
-    if (!casdoor.get()
-        .enforce(CasdoorUserMapper.toEnforceSubject(user), resource.name, action.name)
-    ) throw AccessDeniedException("Insufficient authorisation to $action $resource")
+    if (!casdoor.get().enforce(CasdoorUserMapper.toEnforceSubject(user), resource.name, action.name)) {
+      log.warn("User ${user.id} has insufficient authorisation to $action $resource")
+      throw AccessDeniedException("User ${user.id} has insufficient authorisation to $action $resource")
+    }
   }
 
   /** Requires that the signed-in user holds the given access to a namespace. This depends on the data being touched, so it is not part of the enforcer request.  */

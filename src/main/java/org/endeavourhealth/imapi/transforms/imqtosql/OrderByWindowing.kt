@@ -5,14 +5,12 @@ import org.endeavourhealth.imapi.model.imq.Bool
 import org.endeavourhealth.imapi.model.imq.Order
 import org.endeavourhealth.imapi.model.imq.OrderLimit
 import org.endeavourhealth.imapi.model.imq.Query
-import org.endeavourhealth.imapi.model.sql.MySQLBoolWhere
 import org.endeavourhealth.imapi.model.sql.MySQLJoin
 import org.endeavourhealth.imapi.model.sql.MySQLOrderBy
 import org.endeavourhealth.imapi.model.sql.MySQLOrderByItem
 import org.endeavourhealth.imapi.model.sql.MySQLPropertyValueWhere
 import org.endeavourhealth.imapi.model.sql.MySQLQuery
 import org.endeavourhealth.imapi.model.sql.MySQLSelect
-import org.endeavourhealth.imapi.model.sql.MySQLWhere
 import org.endeavourhealth.imapi.model.sql.MySQLWith
 import org.endeavourhealth.imapi.model.sql.Table
 
@@ -140,10 +138,7 @@ internal fun getOrderByWith(
 
     if (match.notExists()) {
       rnWith.joins.add(rightJoinSubqueryTo(previousWith, fk, fkLast))
-      val or = mutableListOf<MySQLWhere>()
-      or.add(MySQLPropertyValueWhere(ROW_NUMBER_ALIAS, "!=", match.orderBy.limit.toString(), table = SUBQUERY_ALIAS))
-      or.add(subqueryKeyIsNull(fk))
-      rnWith.wheres.add(MySQLBoolWhere(or = or))
+      rnWith.wheres.add(subqueryKeyIsNull(fk))
     }
   }
 
