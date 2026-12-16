@@ -26,7 +26,6 @@ import static org.endeavourhealth.imapi.model.tripletree.TTIriRef.iri;
 
 public class EqdToIMQ {
   protected static final Set<String> gmsPatients = new HashSet<>();
-  protected static final Map<String, TTEntity> definitionToEntity = new HashMap<>();
   protected static final Map<String, TTEntity> setIriToEntity = new HashMap<>();
   protected static final Map<String, String> versionMap = new HashMap<>();
   private static final Logger log = LoggerFactory.getLogger(EqdToIMQ.class);
@@ -42,6 +41,8 @@ public class EqdToIMQ {
   @Getter
   private static Map<String, EQDOCCriterion> libraryItems;
   private static Map<String, TTEntity> libraryRefsets;
+  @Getter
+  private static Map<String,TTEntity> hashedSets = new HashMap<>();
   @Getter
   private static Map<String, TTEntity> inlineSets = new HashMap<>();
   private final Map<String, Query> criteriaLibrary = new HashMap<>();

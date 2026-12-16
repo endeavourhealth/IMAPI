@@ -2,6 +2,8 @@ package org.endeavourhealth.imapi.model.search
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonInclude
+import org.endeavourhealth.imapi.model.imq.Path
+import org.endeavourhealth.imapi.model.opensearch.Query
 import org.endeavourhealth.imapi.model.tripletree.TTIriRef
 import java.security.MessageDigest
 import java.util.*
@@ -22,9 +24,9 @@ class ClauseDocument {
   /** Sort key for display order: PROPERTY=0, SET=1, CONCEPT=2 (ClauseKind declaration order). */
   val kindRank: Int?
     get() = kind?.ordinal
-  var type: TTIriRef? = null
+  var baseTypes: MutableSet<TTIriRef>? = null
     private set
-  var paths:MutableSet<String> = linkedSetOf()
+  var paths:MutableSet<Path> = linkedSetOf()
     private set
   var label: String? = null
     private set
@@ -42,6 +44,13 @@ class ClauseDocument {
     private set
   var termLength: Int? = null
     private set
+  var memberCount: Int? = null
+    private set
+
+  fun setMemberCount(memberCount: Int?): ClauseDocument {
+    this.memberCount = memberCount
+    return this
+  }
 
   fun setId(id: String?): ClauseDocument {
     this.id = id
@@ -54,16 +63,12 @@ class ClauseDocument {
   }
 
 
-  fun setType(type: TTIriRef?): ClauseDocument {
-    this.type = type
-    return this
-  }
   fun setUsedSetCount(usage: Int?): ClauseDocument {
     this.usedSetCount = usage
     return this
   }
 
-  fun setPaths(paths:  MutableSet<String>): ClauseDocument {
+  fun setPaths(paths:  MutableSet<Path>): ClauseDocument {
     this.paths = paths
     return this
   }
@@ -123,9 +128,18 @@ class ClauseDocument {
     if (key.isNotEmpty()) keyTerms.add(key)
     return this
   }
+  fun setBaseTypes(baseTypes: MutableSet<TTIriRef>): ClauseDocument {
+    this.baseTypes = baseTypes
+    return this
+  }
+  fun addBaseType(baseType: TTIriRef): ClauseDocument {
+    if (baseTypes == null) baseTypes = linkedSetOf()
+    baseTypes!!.add(baseType)
+    return this
+  }
 
-  fun addPath(path: String?): ClauseDocument {
-    if (path.isNullOrBlank()) return this
+  fun addPath(path: Path?): ClauseDocument {
+    if (path==null) return this
     paths.add(path)
     return this
   }

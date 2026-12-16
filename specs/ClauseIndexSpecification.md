@@ -113,7 +113,7 @@ Input normalisation: same as `IMQToOS.buildQuery`. Strip `"{}`, trim, collapse w
   },
   "sort": [ { "kindRank": "asc" }, "_score", { "termLength": "asc" } ],
   "track_scores": true,
-  "_source": ["kind", "type", "property", "value", "label", "paths","valueType", "memberOf"]
+  "_source": ["kind", "type", "property", "value", "label", "paths","valueType", "memberCount","memberOf"]
 }
 ```
 

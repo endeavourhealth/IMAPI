@@ -158,35 +158,10 @@ public class ClauseSearchService {
         g.setKind(k);
         return g;
       });
-      for (String path : document.getPaths()) {
-        if (group.getItems().size() >= pageSize) break;
-        if (skipped.merge(kind, 1, Integer::sum) <= skip) continue;
-        group.getItems().add(suggestion(staged, type, path));
-      }
     }
     List<ClauseGroup> result = new ArrayList<>();
     groups.values().stream().filter(g -> !g.getItems().isEmpty()).forEach(result::add);
     return result;
   }
 
-  private static ClauseSuggestion suggestion(Staged staged, TTIriRef type, String path) {
-    ClauseDocument document = staged.document();
-    List<String> steps = ClauseFactory.steps(path);
-    String property = steps.getLast();
-    ClauseSuggestion suggestion = new ClauseSuggestion();
-    suggestion.setId(document.getId());
-    suggestion.setKind(document.getKind());
-    suggestion.setLabel(document.getLabel());
-    suggestion.setType(type);
-    suggestion.setPath(path);
-    suggestion.setProperty(TTIriRef.iri(property, document.getKind() == ClauseKind.PROPERTY && document.getLabel() != null
-      ? document.getLabel() : ClauseFactory.localName(property)));
-    if (document.getKind() != ClauseKind.PROPERTY)
-      suggestion.setValue(TTIriRef.iri(document.getId(), document.getLabel()));
-    suggestion.setViaConcept(staged.viaConcept());
-    suggestion.setScore(staged.hit().score());
-    suggestion.setStage(staged.stage());
-    suggestion.setClause(ClauseFactory.toClause(document, type.getIri(), path));
-    return suggestion;
-  }
 }

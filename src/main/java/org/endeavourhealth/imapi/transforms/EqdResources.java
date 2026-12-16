@@ -1433,69 +1433,70 @@ public class EqdResources {
 
 
   private TTEntity createValueSet(EQDOCValueSet vs, Query definition,Set<Node> setContent) throws JsonProcessingException {
+    String setText;
+    if (definition==null){
+      setText= SharedObjectMapper.INSTANCE.writeValueAsString(setContent);
+    }
+    else setText=SharedObjectMapper.INSTANCE.writeValueAsString(definition);
+    String setHash= HashProducer.getHash(setText);
     String description = vs.getDescription();
-    String name = description == null ? this.getNameFromSet(vs, setContent) : description;
-    String entailedMembers = SharedObjectMapper.INSTANCE.writeValueAsString(setContent);
-    TTEntity duplicate = EqdToIMQ.definitionToEntity.get(entailedMembers);
+    String name;
+    if (description!=null){
+      name= description;
+    }
+    else name= this.getNameFromSet(vs, setContent);
+    if (vs.getClusterCode()!=null){
+      for (String clusterCode : vs.getClusterCode()){
+        if (!clusterCode.equals("FlattenedCodeList")){
+          name= name+" "+clusterCode;
+        }
+      }
+    }
+    name=name+" (concept set)";
+    TTEntity duplicate = EqdToIMQ.getHashedSets().get(setHash);
     if (duplicate != null) {
       this.addUsedIn(duplicate);
       return duplicate;
-    } else if (definition!=null) {
+    } else {
       TTEntity valueSet = new TTEntity()
-        .setIri(namespace + vs.getId())
+        .setIri(namespace + setHash)
         .setName(name)
         .setScheme(iri(namespace))
-        .addType(iri(IM.CONCEPT_SET))
-        .set(iri(IM.DEFINITION), TTLiteral.literal(definition));
+        .addType(iri(IM.CONCEPT_SET));
+      if (definition!=null)
+        valueSet.set(iri(IM.DEFINITION), TTLiteral.literal(definition));
+      if (setContent!=null&&!setContent.isEmpty()){
+        for (Node node : setContent) {
+          TTNode instance = new TTNode();
+          valueSet.addObject(iri(IM.ENTAILED_MEMBER), instance);
+          instance.set(IM.IS.toString(), iri(node.getIri()));
+          if (node.isExclude()) {
+            instance.set(iri(IM.EXCLUDE), TTLiteral.literal(true));
+          }
+          if (node.getEntails() != null){
+            instance.set(iri(IM.ENTAILMENT), TTLiteral.literal(node.getEntails().getValue()));
+          }
+        }
+      }
       this.addUsedIn(valueSet);
       this.document.addEntity(valueSet);
+      EqdToIMQ.getHashedSets().put(setHash, valueSet);
       return valueSet;
     }
-    else {
-      String setText= SharedObjectMapper.INSTANCE.writeValueAsString(setContent);
-      String setHash= HashProducer.getHash(setText);
-      TTEntity valueSet = new TTEntity()
-        .setIri(namespace + setHash).setName(name).addType(iri(IM.CONCEPT_SET));
-      valueSet.setScheme(iri(namespace));
-      if (this.columnGroup != null) {
-        queryEntity.addObject(iri(IM.USES), iri(valueSet.getIri()));
-      } else {
-        String usedIn = activeReport;
-        if (EqdToIMQ.versionMap.containsKey(usedIn)) {
-          usedIn = EqdToIMQ.versionMap.get(usedIn);
-        }
-        queryEntity.addObject(iri(IM.USES), iri(valueSet.getIri()));
-      }
 
-      for (Node node : setContent) {
-        TTNode instance = new TTNode();
-        valueSet.addObject(iri(IM.ENTAILED_MEMBER), instance);
-        instance.set(IM.IS.toString(), iri(node.getIri()));
-        if (node.isExclude()) {
-          instance.set(iri(IM.EXCLUDE), TTLiteral.literal(true));
-        }
-        if (node.getEntails() != null){
-          instance.set(iri(IM.ENTAILMENT), TTLiteral.literal(node.getEntails().getValue()));
-        }
-      }
-
-      EqdToIMQ.definitionToEntity.put(entailedMembers, valueSet);
-      this.document.addEntity(valueSet);
-      return valueSet;
-    }
   }
 
   private String getNameFromSet(EQDOCValueSet vs, Set<Node> set) throws JsonProcessingException {
     String setText= SharedObjectMapper.INSTANCE.writeValueAsString(set);
     String setHash= HashProducer.getHash(setText);
     if (EqdToIMQ.getAutoNamedSets().get(namespace+setHash) != null) {
-      return EqdToIMQ.getAutoNamedSets().get(namespace + setHash)+ " (concept set)";
+      return EqdToIMQ.getAutoNamedSets().get(namespace + setHash);
     }
     if (EqdToIMQ.getInlineSets().get(namespace + vs.getId()) != null) {
-      return EqdToIMQ.getInlineSets().get(namespace + vs.getId()).getName()+" (concept set)";
+      return EqdToIMQ.getInlineSets().get(namespace + vs.getId()).getName();
     }
     if (EqdToIMQ.getAutoNamedSets().get(namespace+vs.getId()) != null) {
-      return EqdToIMQ.getAutoNamedSets().get(namespace + vs.getId())+ " (concept set)";
+      return EqdToIMQ.getAutoNamedSets().get(namespace + vs.getId());
     }
     StringBuilder name = new StringBuilder();
     if (set.size() > 2) {
