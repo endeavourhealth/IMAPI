@@ -34,7 +34,26 @@ data class MySQLWith(
    */
   var materializeSubquery: Boolean = false,
 ) {
-  private val subQueryAlias: String get() = fromAlias ?: "sq"
+  /** The name [subQuery] is given in this step's FROM clause. */
+  val subQueryAlias: String get() = fromAlias ?: "sq"
+
+  /**
+   * Fixes the automatic DISTINCT decision ([distinct] null) as it stands now. Call it before narrowing a step's
+   * `source.*` select, so the step keeps the DISTINCT its original projection needed.
+   */
+  fun freezeDistinct() {
+    if (distinct == null) distinct = needsDistinct()
+  }
+
+  /** This step's own clauses (selects, joins, filters, grouping, ordering), without its sub-select or union branches. */
+  fun ownClausesSql(): String = buildString {
+    selects.forEach { appendLine(it.toSql()) }
+    joins.forEach { appendLine(it.toSql()) }
+    wheres.forEach { appendLine(it.toSql()) }
+    groupByColumns.forEach { appendLine(it) }
+    havingClause?.let { appendLine(it) }
+    orderBy?.let { appendLine(it.toSql()) }
+  }
   /**
    * Every step's rows are already free of duplicates (each one is deduplicated, or cannot repeat by this rule), so a
    * step that reads a single source with no joins and keeps its whole rows (`source.*`) cannot repeat a row either.
