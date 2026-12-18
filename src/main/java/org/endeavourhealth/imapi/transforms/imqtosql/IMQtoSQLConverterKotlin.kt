@@ -97,6 +97,7 @@ class IMQtoSQLConverterKotlin @JvmOverloads constructor(
           groupQuery.selects.add(MySQLSelect(DatasetJsonBuilder.build(groupQuery), "json"))
         }
         addFilters(groupQuery)
+        RepeatedSteps.reuse(groupQuery)
         ColumnPruning.prune(groupQuery)
       }
       return mySQLQueries.joinToString(separator = "\n----------------------------------------\n") { it.toSql() }
@@ -106,6 +107,7 @@ class IMQtoSQLConverterKotlin @JvmOverloads constructor(
     matchCompiler.addMatchWithsRecursively(definition, mySqlQuery)
     if (definition.`return` == null) addResultSelects(mySqlQuery, COHORT_RESULTS_TABLE, definition)
     addFilters(mySqlQuery)
+    RepeatedSteps.reuse(mySqlQuery)
     ColumnPruning.prune(mySqlQuery)
     return mySqlQuery.toSql()
   }

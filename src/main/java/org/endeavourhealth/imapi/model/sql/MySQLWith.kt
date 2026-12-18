@@ -45,6 +45,9 @@ data class MySQLWith(
     if (distinct == null) distinct = needsDistinct()
   }
 
+  /** The step's query, without its `alias AS (...)` wrapper. */
+  fun bodySql(): String = if (unionWiths.isNotEmpty()) toUnionSqlBody() else toSqlBody()
+
   /** This step's own clauses (selects, joins, filters, grouping, ordering), without its sub-select or union branches. */
   fun ownClausesSql(): String = buildString {
     selects.forEach { appendLine(it.toSql()) }
