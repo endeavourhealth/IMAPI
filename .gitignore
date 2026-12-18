@@ -8,7 +8,7 @@ build
 node_modules
 /node_api/dist/
 /node_api/node/
-.env
+*.env
 package-lock.json
 /api/bin/
 org.eclipse.jdt.core.prefs

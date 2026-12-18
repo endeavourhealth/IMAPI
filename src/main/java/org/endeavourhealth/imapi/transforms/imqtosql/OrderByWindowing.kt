@@ -28,6 +28,7 @@ internal fun wrapGroupOrderBy(with: MySQLWith, match: Query): MySQLWith {
     "${p.iri.substringAfterLast('#')} ${if (p.direction == Order.descending) "DESC" else "ASC"}"
   }
 
+  // the row number makes every row of the window layer unique, so neither layer needs DISTINCT
   val rnLayer = MySQLWith(
     table = with.table,
     selects = mutableListOf(
@@ -36,7 +37,8 @@ internal fun wrapGroupOrderBy(with: MySQLWith, match: Query): MySQLWith {
     ),
     subQuery = with,
     fromAlias = ROW_NUMBER_SOURCE_ALIAS,
-    entityKeyField = keyField
+    entityKeyField = keyField,
+    distinct = false
   )
 
   val finalWith = MySQLWith(
@@ -46,7 +48,8 @@ internal fun wrapGroupOrderBy(with: MySQLWith, match: Query): MySQLWith {
     subQuery = rnLayer,
     fromAlias = SUBQUERY_ALIAS,
     wheres = mutableListOf(MySQLPropertyValueWhere(ROW_NUMBER_ALIAS, "<=", orderBy.limit.toString(), table = SUBQUERY_ALIAS)),
-    entityKeyField = keyField
+    entityKeyField = keyField,
+    distinct = false
   )
 
 
@@ -90,16 +93,24 @@ internal fun getOrderByWith(
     )
   }
 
-  val partitionByField = "${with.table.alias ?: with.table.table}.$fk"
-  with.selects.add(
-    MySQLSelect(
-      "ROW_NUMBER() OVER(PARTITION BY $partitionByField ${
-        getMySQLOrderBy(with.table, match.orderBy, mySQLQuery.nodeToTableMap).toSql()
-      })", ROW_NUMBER_ALIAS
-    )
-  )
-
   val isAntiJoin = match.notExists() && previousWith != null
+
+  // An anti-join keeps the previous step's rows that have no matching row at all; it never filters on the row
+  // number (if any matching row exists, so does the first in order), so the window is only computed for the
+  // ordinary "first N" case.
+  if (!isAntiJoin) {
+    val partitionByField = "${with.table.alias ?: with.table.table}.$fk"
+    with.selects.add(
+      MySQLSelect(
+        "ROW_NUMBER() OVER(PARTITION BY $partitionByField ${
+          getMySQLOrderBy(with.table, match.orderBy, mySQLQuery.nodeToTableMap).toSql()
+        })", ROW_NUMBER_ALIAS
+      )
+    )
+  }
+  // Rows with a row number cannot repeat, and an anti-join's inner rows are only tested for a match, so the inner
+  // layer never needs DISTINCT.
+  with.distinct = false
   val select = if (isAntiJoin) carrySelectFrom(previousWith!!) else "$SUBQUERY_ALIAS.*"
   val entityKeyField = if (isAntiJoin) carryEntityKeyFrom(previousWith!!) else with.entityKeyField
 
@@ -111,7 +122,10 @@ internal fun getOrderByWith(
     whereBool = Bool.and,
     subQuery = with,
     entityKeyField = entityKeyField,
-    isCarrierAliased = with.isCarrierAliased
+    isCarrierAliased = with.isCarrierAliased,
+    // either the first N rows (unique by row number) or the previous step's own rows without a match
+    distinct = false,
+    materializeSubquery = isAntiJoin
   )
 
   if (previousWith != null) {

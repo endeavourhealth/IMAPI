@@ -20,8 +20,39 @@ data class MySQLWith(
   var havingClause: String? = null,
   var entityKeyField: String? = null,
   val isCohortRef: Boolean = false,
-  var isCarrierAliased: Boolean = false
+  var isCarrierAliased: Boolean = false,
+  /**
+   * Whether the step is rendered `SELECT DISTINCT`. True or false forces it; null (the default) decides from the
+   * step's shape, see [needsDistinct]. DISTINCT costs a deduplicating temporary table over every selected column, so
+   * it is left off where the rows cannot repeat.
+   */
+  var distinct: Boolean? = null,
+  /**
+   * Keep [subQuery] a materialised derived table (`NO_MERGE`) instead of letting MySQL merge it into this select. An
+   * anti-join needs this: merged, its RIGHT JOIN becomes a per-row lookup of every matching row (measured 10x slower);
+   * materialised, the matching rows are found once. DISTINCT used to force materialisation as a side effect.
+   */
+  var materializeSubquery: Boolean = false,
 ) {
+  private val subQueryAlias: String get() = fromAlias ?: "sq"
+  /**
+   * Every step's rows are already free of duplicates (each one is deduplicated, or cannot repeat by this rule), so a
+   * step that reads a single source with no joins and keeps its whole rows (`source.*`) cannot repeat a row either.
+   * Joins can fan rows out, and a narrower projection (a key, a grouping) can collapse distinct rows into equal ones.
+   */
+  private fun needsDistinct(): Boolean {
+    if (subQuery != null || unionWiths.isNotEmpty() || joins.isNotEmpty() || groupByColumns.isNotEmpty()) return true
+    val source = fromAlias ?: table.alias ?: table.table
+    return selects.none { it.alias == null && it.name == "$source.*" }
+  }
+
+  private fun selectKeyword(): String = buildString {
+    append("SELECT")
+    // an optimizer hint must come straight after SELECT, before DISTINCT
+    if (materializeSubquery && subQuery != null) append(" /*+ NO_MERGE($subQueryAlias) */")
+    if (distinct ?: needsDistinct()) append(" DISTINCT")
+  }
+
   private fun toSqlBody(): String {
     if (unionWiths.isNotEmpty()) return toUnionSqlBody()
 
@@ -40,13 +71,11 @@ data class MySQLWith(
     val orderBySql = orderBy?.toSql()
 
     return buildString {
-      appendLine(
-        "SELECT DISTINCT $selectSql"
-      )
+      appendLine("${selectKeyword()} $selectSql")
       if (subQuery != null) {
         appendLine("FROM (")
         appendLine(subQuery!!.toSqlBody().prependIndent("  "))
-        appendLine(") ${fromAlias ?: "sq"}")
+        appendLine(") $subQueryAlias")
       } else {
         val fromBase = fromAlias ?: table.table
         val aliasSql = if (fromAlias == null) (table.alias?.let { " $it" } ?: "") else ""

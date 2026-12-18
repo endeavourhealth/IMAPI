@@ -115,6 +115,9 @@ class IMQtoSQLConverterKotlin @JvmOverloads constructor(
     val fk = getLastCteEntityKeyField(lastCTE, ctx.queryTypeOfTable)
       ?: throw SQLConversionException("No entity key on ${lastCTE.alias}")
     query.insert = insertTable
+    // a cohort is a set of entities: the last step can hold several rows per entity (e.g. one per matching
+    // observation), which would otherwise each be inserted and counted. Dataset rows are left as they are.
+    query.distinct = insertTable == COHORT_RESULTS_TABLE
     query.selects.add(MySQLSelect(SqlLiteralUtils.queryResultIdToken(queryIri), QUERY_RESULT_ID_FIELD))
     query.selects.add(MySQLSelect("${lastCTE.alias}.$fk", ENTITY_ID_FIELD))
   }

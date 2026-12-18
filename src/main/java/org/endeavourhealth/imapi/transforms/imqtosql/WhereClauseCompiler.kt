@@ -8,6 +8,7 @@ import org.endeavourhealth.imapi.model.imq.Where
 import org.endeavourhealth.imapi.model.sql.Field
 import org.endeavourhealth.imapi.model.sql.MySQLBoolWhere
 import org.endeavourhealth.imapi.model.sql.MySQLCompareWhere
+import org.endeavourhealth.imapi.model.sql.MySQLConceptInWhere
 import org.endeavourhealth.imapi.model.sql.MySQLConceptNotInWhere
 import org.endeavourhealth.imapi.model.sql.MySQLJoin
 import org.endeavourhealth.imapi.model.sql.MySQLPropertyIsNullWhere
@@ -87,7 +88,12 @@ internal class WhereClauseCompiler(
         // `is` entries flagged exclude are concepts the value must NOT be (e.g. episodicity not "Ongoing")
         val (excluded, included) = where.`is`.partition { it.isExclude }
         val conditions = mutableListOf<MySQLWhere>()
-        if (included.isNotEmpty() || excluded.isEmpty()) {
+        val column = conceptColumn(currentTable, field)
+        if (included.isNotEmpty() && where.isNot != true) {
+          conditions.add(MySQLConceptInWhere(column, included, conceptTctTable()))
+        } else if (included.isNotEmpty() || excluded.isEmpty()) {
+          // A negated `is` keeps the original join to the concept table, so its results are unchanged. Note that
+          // there it means "some ancestor row is not one of these", not "the concept is not one of these".
           val (conceptJoins, conceptAlias) = addWhereConceptJoin(currentTable, field, with)
           for (join in conceptJoins) {
             if (!with.joins.contains(join)) with.joins.add(join)
@@ -105,7 +111,6 @@ internal class WhereClauseCompiler(
         }
         if (excluded.isNotEmpty()) {
           // only excluded concepts: no join to the concept table, so rows with no concept recorded are kept
-          val column = if (field.contains('.')) field else qualifyField(currentTable.alias ?: currentTable.table, field)
           conditions.add(MySQLConceptNotInWhere(column, excluded, conceptTctTable()))
         }
         conditions.singleOrNull() ?: MySQLBoolWhere(and = conditions)
@@ -305,6 +310,11 @@ internal class WhereClauseCompiler(
 
   private fun getRelativeProperty(table: Table, right: ValueSource): String? =
     right.iri?.let { getPropertyNameByTableAndPropertyIri(table, it).field } ?: right.propertyRef
+
+  /** The qualified column holding a concept id: [field] as given when already qualified, else on [table]'s alias or name. */
+  private fun conceptColumn(table: Table, field: String): String =
+    if (field.contains('.') && !field.contains(TABLE_PLACEHOLDER)) field
+    else qualifyField(table.alias ?: table.table, field)
 
   /** The concept closure table, as mapped (e.g. dataset.concept_tct). */
   private fun conceptTctTable(): String = getTableFromTypeAndProperty(IM.CONCEPT.toString() + "TCT", null).table

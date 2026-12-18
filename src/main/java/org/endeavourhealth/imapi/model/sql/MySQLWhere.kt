@@ -251,6 +251,31 @@ internal fun conceptMatchSql(conceptTable: String, node: Node, operator: String 
 }
 
 /**
+ * The concept in [column] matches one of [values] (see [conceptMatchSql]): a semi-join to the concept closure table
+ * rather than a join. A join adds one row per matching ancestor, so a concept under two of the values repeats the
+ * row (and the step then needs DISTINCT), and it makes MySQL plan the closure table as part of the join order; with
+ * IN, MySQL expands the value set once, deduplicated, and probes it.
+ */
+class MySQLConceptInWhere(
+  val column: String,
+  val values: List<Node>,
+  val conceptTable: String,
+  override val args: Map<String, String>? = null,
+  override var and: MutableList<MySQLWhere>? = null,
+  override var or: MutableList<MySQLWhere>? = null,
+  override val not: Boolean? = false,
+  override val table: String? = null,
+) : MySQLWhere {
+  override val property: String? = null
+  override val sqlTemplate: String
+    get() {
+      val alias = "value_set"
+      val matches = values.joinToString(" OR ", prefix = "(", postfix = ")") { conceptMatchSql(alias, it) }
+      return "$column IN (\n    SELECT $alias.im1dbid FROM $conceptTable $alias\n    WHERE $matches\n  )"
+    }
+}
+
+/**
  * The concept in [column] is none of the excluded [values] (`is` entries with `exclude: true`). It is a NOT EXISTS
  * lookup rather than a join to the concept table, so a row with no concept recorded (NULL [column]) is kept, and the
  * concept's other ancestors cannot satisfy it.

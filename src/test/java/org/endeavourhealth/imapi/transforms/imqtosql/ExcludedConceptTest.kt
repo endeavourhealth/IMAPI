@@ -32,8 +32,9 @@ class ExcludedConceptTest {
   fun excludedConceptsBecomeNotExists() {
     val latest = cte(sqlFor("excludedEpisodicity.json"), "Latest_HF_COD_HFRES_COD")
 
-    // the included concepts still join the concept table
-    assertTrue(latest.contains("concept_tct.parent = 'http://snomed.info/sct#999013691000230108'"), latest)
+    // the included concepts are a semi-join (IN) on the concept column
+    assertTrue(latest.contains("observation.core_concept_id IN ("), latest)
+    assertTrue(latest.contains("value_set.parent = 'http://snomed.info/sct#999013691000230108'"), latest)
     // the excluded ones are a NOT EXISTS lookup on the episodicity column, with no join that would drop NULLs
     assertTrue(latest.contains("NOT EXISTS ("), latest)
     assertTrue(latest.contains("excluded_concept.im1dbid = observation.episodicity_concept_id"), latest)
