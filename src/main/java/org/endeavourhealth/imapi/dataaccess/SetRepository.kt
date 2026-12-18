@@ -25,7 +25,6 @@ import org.endeavourhealth.imapi.model.tripletree.TTNode
 import org.endeavourhealth.imapi.vocabulary.*
 import org.slf4j.LoggerFactory
 import java.util.*
-import kotlin.collections.getOrPut
 
 
 class SetRepository {
@@ -51,13 +50,13 @@ class SetRepository {
   @Throws(QueryException::class)
   fun getSetExpansionFromQuery(
     imQuery: Query, statusFilter: MutableSet<TTIriRef>, schemeFilter: MutableSet<TTIriRef>,
-    includeInactive: Boolean,page: Page?
+    includeInactive: Boolean, page: Page?
   ): MutableSet<Concept> {
     setReturn(imQuery, false)
     val newRequest = QueryRequest().setQuery(imQuery)
     newRequest.setIncludeInactive(includeInactive)
     if (page?.pageNumber != null && null != page.pageSize) newRequest.setPage(page)
-    val sql = SparqlConverter(newRequest).getSelectSparql(statusFilter,schemeFilter, false, false)
+    val sql = SparqlConverter(newRequest).getSelectSparql(statusFilter, schemeFilter, false, false)
     val entityVariable = imQuery.`as` ?: "entity"
     val schemeIris: List<String> = schemeFilter.map { it.iri }
     IMDB.getConnection().use { conn ->
@@ -194,11 +193,16 @@ class SetRepository {
 
 
   @Throws(QueryException::class)
-  fun getSetExpansionTotalCount(imQuery: Query, statusFilter: MutableSet<TTIriRef>,schemeFilter: MutableSet<TTIriRef>,includeInactive:Boolean): Int {
+  fun getSetExpansionTotalCount(
+    imQuery: Query,
+    statusFilter: MutableSet<TTIriRef>,
+    schemeFilter: MutableSet<TTIriRef>,
+    includeInactive: Boolean
+  ): Int {
     //add scheme filter
     val newRequest = QueryRequest().setQuery(imQuery);
     newRequest.setIncludeInactive(includeInactive)
-    val sql = SparqlConverter(newRequest).getCountSparql(statusFilter,schemeFilter)
+    val sql = SparqlConverter(newRequest).getCountSparql(statusFilter, schemeFilter)
     IMDB.getConnection().use { conn ->
       val qry = conn.prepareTupleSparql(sql)
       return getCountForSparql(qry)
@@ -245,7 +249,8 @@ class SetRepository {
     schemes: MutableList<String>,
     entityVariable: String
   ): MutableSet<Concept> {
-    return expandBySet(qry,
+    return expandBySet(
+      qry,
       includeLegacy = false,
       subsumedBy = false,
       schemes = schemes,
@@ -284,7 +289,7 @@ class SetRepository {
             resultSet,
             bs
           )
-          if (subsumedBy) cl.isSubsumed = bs.getValue("subsumed").stringValue() == "Y"
+          if (subsumedBy) cl.subsumed = bs.getValue("subsumed").stringValue() == "Y"
         } else {
           val type = bs.getValue(ENTITY_TYPE)
           val typeName = bs.getValue(TYPE_NAME)
@@ -293,7 +298,7 @@ class SetRepository {
           }
         }
         val im1Id = bs.getValue(IM_1_ID)
-        if (im1Id != null) cl.im1Id = im1Id.stringValue()
+        if (im1Id != null) cl.setIm1Id(im1Id.stringValue())
         if (includeLegacy) {
           val legacyScheme = if (bs.getValue(LEGACY_SCHEME) != null) bs.getValue(LEGACY_SCHEME).stringValue() else null
           if (legacyScheme == null) {
@@ -380,15 +385,15 @@ class SetRepository {
         legacy = Concept()
         cl.addMatchedFrom(legacy)
         legacy.setIri(legIri)
-        legacy.code = cl.code
-        legacy.name = cl.name
-        legacy.scheme = cl.scheme
-        legacy.codeId = cl.codeId
-        legacy.alternativeCode = cl.alternativeCode
-        legacy.usage = cl.usage
+        legacy.setCode(cl.code)
+        legacy.setName(cl.name)
+        legacy.setScheme(cl.scheme)
+        legacy.setCodeId(cl.codeId)
+        legacy.setAlternativeCode(cl.alternativeCode)
+        legacy.setUsage(cl.usage)
       }
       val lid = bs.getValue(IM_1_ID)
-      if (lid != null) legacy.im1Id = lid.stringValue()
+      if (lid != null) legacy.setIm1Id(lid.stringValue())
     }
   }
 
@@ -551,7 +556,7 @@ class SetRepository {
         legacy.setUsage(if (luse == null) 0 else (luse as Literal).intValue())
       }
       val lid = bs.getValue("legacyIm1Id")
-      if (lid != null) legacy.im1Id = lid.stringValue()
+      if (lid != null) legacy.setIm1Id(lid.stringValue())
     }
   }
 
@@ -848,7 +853,7 @@ class SetRepository {
     return getMemberWithPredicate(iri, IM.HAS_MEMBER.toString(), pageNumber, pageSize)
   }
 
-  private fun getMemberWithPredicate(iri: String, predicate: String,pageNumber: Int, pageSize: Int): Pageable<Node> {
+  private fun getMemberWithPredicate(iri: String, predicate: String, pageNumber: Int, pageSize: Int): Pageable<Node> {
     val result = Pageable<Node>()
     result.setTotalCount(0)
     var sql = """
@@ -872,7 +877,7 @@ class SetRepository {
       sql = """
         Select ?member ?entailment ?name  ?exclude
         where {
-        ${value("s",iri)} 
+        ${value("s", iri)} 
         ?s im:entailedMember ?instance.
         ?instance im:is ?member.
         ?member rdfs:label ?name.
@@ -1102,12 +1107,11 @@ class SetRepository {
   }
 
 
-
   fun getLevel0ParentInclusions(iri: String): MutableMap<String, MutableMap<String, MutableSet<String>>> {
-    val spq="""
+    val spq = """
       SELECT DISTINCT ?parent ?parentLabel ?inclusion ?inclusionLabel
       WHERE {
-        ${value("set",iri)}
+        ${value("set", iri)}
         ?set im:hasMember ?parent .
         ?parent rdfs:label ?parentLabel .
 
@@ -1126,15 +1130,15 @@ class SetRepository {
         }
       }
     """.trimIndent()
-    val inclusions= getNInclusions(spq)
+    val inclusions = getNInclusions(spq)
     return inclusions;
   }
 
   fun addExclusions(iri: String, level0Parents: MutableMap<String, MutableMap<String, MutableSet<String>>>) {
-    val spq="""
+    val spq = """
     Select distinct ?parent ?parentLabel ?exclusion ?exclusionLabel
     {
-    ${value("set",iri)}
+    ${value("set", iri)}
         ?set im:hasMember ?parent.
         ?parent rdfs:label ?parentLabel.
         ?exclusion im:isA ?parent.
@@ -1155,10 +1159,10 @@ class SetRepository {
   }
 
   fun getLevelNParentInclusions(members: MutableSet<String>): MutableMap<String, MutableMap<String, MutableSet<String>>> {
-    val spq="""
+    val spq = """
       Select ?parent ?parentLabel ?inclusion
       where {
-        ${valueList("member",members)}
+        ${valueList("member", members)}
         ?member rdfs:subClassOf ?parent.
         ?parent rdfs:label ?parentLabel.
         ?inclusion im:isA ?parent.
@@ -1171,11 +1175,11 @@ class SetRepository {
         }
       }
     """.trimIndent()
-    val inclusions= getNInclusions(spq)
+    val inclusions = getNInclusions(spq)
     return inclusions
   }
 
-  private fun getNInclusions(spq: String) :MutableMap<String, MutableMap<String, MutableSet<String>>> {
+  private fun getNInclusions(spq: String): MutableMap<String, MutableMap<String, MutableSet<String>>> {
     val inclusions = mutableMapOf<String, MutableMap<String, MutableSet<String>>>()
     getConnection().use { conn ->
       val qry = conn.prepareTupleSparql(spq)
@@ -1183,7 +1187,7 @@ class SetRepository {
         while (rs.hasNext()) {
           val bs = rs.next()
           inclusions.getOrPut(bs.getValue("parent").stringValue() as String) { mutableMapOf() }
-            .getOrPut("inclusion"){ mutableSetOf()}
+            .getOrPut("inclusion") { mutableSetOf() }
             .add(bs.getValue("inclusion").stringValue() as String)
         }
       }
@@ -1196,10 +1200,10 @@ class SetRepository {
     members: MutableSet<String>,
     levelNParents: MutableMap<String, MutableMap<String, MutableSet<String>>>
   ) {
-    val spq="""
+    val spq = """
       Select distinct ?parent ?parentLabel ?exclusion ?exclusionLabel
       where {
-      ${valueList("member",members)}
+      ${valueList("member", members)}
        ?member rdfs:subClassOf ?parent.
         ?parent rdfs:label ?parentLabel.
         ?exclusion im:isA ?parent.
@@ -1209,14 +1213,15 @@ class SetRepository {
     """.trimIndent()
     addExclusionsToParent(levelNParents, spq)
   }
-  fun addExclusionsToParent (levelNParents: MutableMap<String, MutableMap<String, MutableSet<String>>>, spq : String){
+
+  fun addExclusionsToParent(levelNParents: MutableMap<String, MutableMap<String, MutableSet<String>>>, spq: String) {
     getConnection().use { conn ->
       val qry = conn.prepareTupleSparql(spq)
       qry.evaluate().use { rs ->
         while (rs.hasNext()) {
           val bs = rs.next()
-          val parent= levelNParents.get(bs.getValue("parent").stringValue() as String)
-          parent?.getOrPut("exclusion"){ mutableSetOf()}
+          val parent = levelNParents.get(bs.getValue("parent").stringValue() as String)
+          parent?.getOrPut("exclusion") { mutableSetOf() }
             ?.add(bs.getValue("exclusion").stringValue() as String)
         }
       }
@@ -1224,11 +1229,11 @@ class SetRepository {
 
   }
 
-  fun removeInactives(iri: String,members: MutableSet<String>) {
-    val spq="""
+  fun removeInactives(iri: String, members: MutableSet<String>) {
+    val spq = """
       select ?inactive
       where {
-       ${value("set",iri)}
+       ${value("set", iri)}
        ?set im:hasMember ?inactive.
         ?inactive im:status im:Inactive.
       }
@@ -1244,10 +1249,10 @@ class SetRepository {
     }
   }
 
-  fun getCurrentMembersFromIri(iri: String,includeInactive: Boolean): SearchResponse {
+  fun getCurrentMembersFromIri(iri: String, includeInactive: Boolean): SearchResponse {
     val result = SearchResponse()
     result.setTotalCount(0)
-    var sql=""
+    var sql = ""
     if (!includeInactive) {
       sql = """
       Select (count(distinct ?instance) as ?count)
@@ -1255,12 +1260,11 @@ class SetRepository {
       <${iri}> im:hasMember ?instance.
       }
       """.trimIndent()
-    }
-    else {
+    } else {
       sql = """
          Select (count(distinct ?member) as ?count)
         WHERE {
-            ${value("set",iri)}
+            ${value("set", iri)}
             ?set im:hasMember ?instance .
             {
                 BIND(?instance AS ?member)
@@ -1292,9 +1296,9 @@ class SetRepository {
         ?member im:status ?status.
         optional {?member im:code ?code}
         }        
-        """.trimIndent() }
-    else {
-      sql="""
+        """.trimIndent()
+    } else {
+      sql = """
       SELECT DISTINCT ?member ?name ?code ?status
         WHERE {
           ${value("s", iri)} 
@@ -1327,12 +1331,12 @@ class SetRepository {
           resultSet.add(node)
           node.setIri(bs.getValue("member").stringValue()).setName(bs.getValue("name").stringValue())
           node.setStatus(iri(bs.getValue("status").stringValue()))
-          if (bs.getValue("code")!=null) {
+          if (bs.getValue("code") != null) {
             node.setCode(bs.getValue("code").stringValue())
-          }
           }
         }
       }
+    }
     result.setEntities(resultSet);
     return result
   }

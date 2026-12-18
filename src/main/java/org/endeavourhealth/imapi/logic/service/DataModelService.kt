@@ -145,19 +145,23 @@ class DataModelService {
 
   fun getUIPropertyForQB(dmIri: String, propIri: String): UIProperty {
     val uiProp = dataModelRepository.findUIPropertyForQB(dmIri, propIri)
-    if (null != uiProp.intervalUnitIri) {
-      val isas = entityService.getIsas(uiProp.intervalUnitIri)
-      val intervalUnitOptions =
-        isas.filter { unit -> unit.iri != uiProp.intervalUnitIri }
+    uiProp.intervalUnitIri?.let { intervalUnitIri ->
+      val intervalUnitOptions = entityService.getIsas(intervalUnitIri)
+        .filter { it.iri != intervalUnitIri }
+        .toMutableList()
+
       uiProp.setIntervalUnitOptions(intervalUnitOptions)
     }
-    if (null != uiProp.unitIri) {
-      val isas = entityService.getIsas(uiProp.unitIri)
-      val unitOptions = isas.filter { unit -> unit.iri != uiProp.unitIri }
+    uiProp.unitIri?.let { unitIri ->
+      val unitOptions = entityService.getIsas(unitIri)
+        .filter { it.iri != unitIri }.toMutableList()
       unitOptions.forEach { unit -> unit.name = Pluraliser.pluralise(unit.name) }
+
       uiProp.setUnitOptions(unitOptions)
     }
-    if (null != uiProp.operatorIri) uiProp.operatorOptions = entityService.getOperatorOptions(uiProp.operatorIri)
+    uiProp.operatorIri?.let { operatorIri ->
+      uiProp.setOperatorOptions(entityService.getOperatorOptions(operatorIri))
+    }
     return uiProp
   }
 

@@ -86,18 +86,18 @@ class OSQuery {
     if (request.textSearchStyle == TextSearchStyle.autocomplete && fullResults.get("totalCount")
         .asInt() > 0
     ) return fullResults
-    if (getTotal(fullResults) >= request.page.pageSize) return fullResults
+    if (getTotal(fullResults) >= (request.page.pageSize ?: 0)) return fullResults
 
     builder = converter.buildQuery(request, query, TextSearchStyle.ngram, Fuzziness.ZERO)
     if (builder == null) return fullResults
     runAndAddResults(fullResults, builder, found)
-    if (getTotal(fullResults) >= request.page.pageSize) return fullResults
+    if (getTotal(fullResults) >= (request.page.pageSize ?: 0)) return fullResults
     builder = converter.buildQuery(request, query, TextSearchStyle.multiword)
     runAndAddResults(fullResults, builder, found)
-    if (getTotal(fullResults) >= request.page.pageSize) return fullResults
+    if (getTotal(fullResults) >= (request.page.pageSize ?: 0)) return fullResults
     builder = converter.buildQuery(request, query, TextSearchStyle.ngram, Fuzziness.TWO)
     runAndAddResults(fullResults, builder, found)
-    if (getTotal(fullResults) >= request.page.pageSize) return fullResults
+    if (getTotal(fullResults) >= (request.page.pageSize ?: 0)) return fullResults
     if (fullResults.get("hits").get("total").asInt() == 0) {
       val corrected = spellingCorrection(request)
       if (corrected != null) {

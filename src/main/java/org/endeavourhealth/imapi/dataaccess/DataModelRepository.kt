@@ -190,7 +190,7 @@ class DataModelRepository {
 
   private fun getPropertyFromNode(node: NodeShape, iri: String): PropertyShape {
     if (node.property != null) {
-      val found = node.property.firstOrNull() { it.path.iri == iri }
+      val found = node.property?.firstOrNull() { it.path?.iri == iri }
       if (found != null) return found
     }
     val group = PropertyShape()
@@ -216,7 +216,7 @@ class DataModelRepository {
 
   private fun getPropertyFromGroup(group: PropertyShape, iri: String): PropertyShape {
     if (group.property != null) {
-      val found = group.property.firstOrNull { it.path.iri == iri }
+      val found = group.property?.firstOrNull { it.path?.iri == iri }
       if (found != null) return found
     }
     val property = PropertyShape()
@@ -231,7 +231,7 @@ class DataModelRepository {
     val property = if (group != null) getPropertyFromGroup(group, propertyIri)
     else getPropertyFromNode(node, propertyIri)
 
-    property.path.setName(bs.getValue("pathName").stringValue())
+    property.path?.setName(bs.getValue("pathName").stringValue())
 
     if (bs.getValue("class") != null) {
       property.setClazz(
@@ -263,7 +263,7 @@ class DataModelRepository {
       property.setMaxCount(bs.getValue("minCount").stringValue().toInt())
     }
     if (bs.getValue("definingProperty") != null) {
-      property.isDefiningProperty = true
+      property.definingProperty = true
       node.setDefiningProperty(TTIriRef.iri(propertyIri))
     }
     if (bs.getValue("orderable") != null) {
@@ -291,10 +291,8 @@ class DataModelRepository {
           .setName(bs.getValue("inversePathName").stringValue())
       )
     }
-    if (bs.getValue("association") != null) {
-      if (bs.getValue("association").stringValue() == "true") {
-        property.setAssociation(true)
-      }
+    if (bs.getValue("association")?.stringValue() == "true") {
+      property.setAssociation(true)
     }
   }
 
@@ -334,19 +332,10 @@ class DataModelRepository {
     parameter.setType(
       TTIriRef.iri(bs.getValue("parameterType").stringValue()).setName(bs.getValue("parameterTypeName").stringValue())
     )
-    if (bs.getValue("parameterSubtype") != null) {
-      if (parameter.parameterSubType == null) {
-        parameter.addParameterSubType(
-          TTIriRef.iri(bs.getValue("parameterSubtype").stringValue())
-            .setName(bs.getValue("parameterSubtypeName").stringValue())
-        )
-      } else if (!parameter.parameterSubType
-          .contains(TTIriRef.iri(bs.getValue("parameterSubtype").stringValue()))
-      ) {
-        parameter.addParameterSubType(
-          TTIriRef.iri(bs.getValue("parameterSubtype").stringValue())
-            .setName(bs.getValue("parameterSubtypeName").stringValue())
-        )
+    bs.getValue("parameterSubtype")?.let {
+      val subTypeIri = TTIriRef.iri(it.stringValue())
+      if (parameter.parameterSubType?.contains(subTypeIri) != true) {
+        parameter.addParameterSubType(subTypeIri.setName(bs.getValue("parameterSubtypeName").stringValue()))
       }
     }
   }
@@ -365,7 +354,7 @@ class DataModelRepository {
 
   private fun getQualifierFromDataType(datatype: PropertyRange, iri: String): PropertyRange {
     if (datatype.qualifier != null) {
-      val found = datatype.qualifier.firstOrNull { it.iri == iri }
+      val found = datatype.qualifier?.firstOrNull { it.iri == iri }
       if (found != null) return found
     }
     val qualifier = PropertyRange()
@@ -702,7 +691,7 @@ class DataModelRepository {
           if (!iriMap.containsKey(nodeShapeIri)) {
             val shape = NodeShape()
             shape.setIri(nodeShapeIri)
-            shape.setProperty(ArrayList<PropertyShape>())
+            shape.setProperty(mutableListOf())
             iriMap[nodeShapeIri] = shape
             results.add(shape)
           }
@@ -710,7 +699,7 @@ class DataModelRepository {
           val property = PropertyShape()
           shape.addProperty(property)
           property.setPath(TTIriRef.iri(bs.getValue("path").stringValue()))
-          property.path.setName(bs.getValue("pathLabel").stringValue())
+          property.path?.setName(bs.getValue("pathLabel").stringValue())
         }
       }
     }

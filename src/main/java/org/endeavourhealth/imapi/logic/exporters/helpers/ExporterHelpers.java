@@ -17,15 +17,15 @@ public class ExporterHelpers {
   }
 
   public static String getSubSet(Concept concept) {
-    return concept.getIsContainedIn() != null ? concept.getIsContainedIn().iterator().next().getName() : "null";
+    return concept.isContainedIn() != null ? concept.isContainedIn().iterator().next().getName() : "null";
   }
 
   public static String getSubsetIri(Concept concept) {
-    return concept.getIsContainedIn() != null ? concept.getIsContainedIn().iterator().next().getIri() : "null";
+    return concept.isContainedIn() != null ? concept.isContainedIn().iterator().next().getIri() : "null";
   }
 
   public static String setSubsetVersion(Concept concept) {
-    return concept.getIsContainedIn() != null ? String.valueOf(concept.getIsContainedIn().iterator().next().getVersion()) : "null";
+    return concept.isContainedIn() != null ? String.valueOf(concept.isContainedIn().iterator().next().getVersion()) : "null";
   }
 
   public static String getCode(Concept concept) {

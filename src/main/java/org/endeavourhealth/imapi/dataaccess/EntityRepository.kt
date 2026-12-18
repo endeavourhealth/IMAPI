@@ -2475,7 +2475,7 @@ class EntityRepository {
           val name = bs.getValue("name").stringValue()
           val type = bs.getValue("type").stringValue()
           val typeRef = TTIriRef.iri(type)
-          results.getOrPut(iri) { Entity().setIri(iri).setName(name).setName(name) }.type.add(typeRef)
+          results.getOrPut(iri) { Entity().setIri(iri).setName(name).setName(name) }.type?.add(typeRef)
         }
       }
     }

@@ -10,7 +10,6 @@ import org.endeavourhealth.imapi.errorhandling.GeneralCustomException;
 import org.endeavourhealth.imapi.filer.TTFilerException;
 import org.endeavourhealth.imapi.logic.exporters.SetExporter;
 import org.endeavourhealth.imapi.logic.exporters.SetTextFileExporter;
-import org.endeavourhealth.imapi.logic.reasoner.MembersToEcl;
 import org.endeavourhealth.imapi.logic.reasoner.SetMemberGenerator;
 import org.endeavourhealth.imapi.model.Pageable;
 import org.endeavourhealth.imapi.model.SetDiffObject;
@@ -22,7 +21,6 @@ import org.endeavourhealth.imapi.model.imq.Node;
 import org.endeavourhealth.imapi.model.imq.Query;
 import org.endeavourhealth.imapi.model.imq.QueryException;
 import org.endeavourhealth.imapi.model.responses.SearchResponse;
-import org.endeavourhealth.imapi.model.search.SearchResultSummary;
 import org.endeavourhealth.imapi.model.set.SetOptions;
 import org.endeavourhealth.imapi.model.tripletree.TTArray;
 import org.endeavourhealth.imapi.model.tripletree.TTEntity;
@@ -132,8 +130,8 @@ public class SetService {
   }
 
   private static String containerSortKey(Concept member) {
-    if (null == member.getIsContainedIn()) return "";
-    return member.getIsContainedIn().stream().map(TTEntity::getName).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse("");
+    if (null == member.isContainedIn()) return "";
+    return member.isContainedIn().stream().map(TTEntity::getName).filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse("");
   }
 
   public Pageable<Node> getDirectOrEntailedMembersFromIri(String iri, boolean entailments, Integer pageNumber, Integer pageSize) {
@@ -424,7 +422,7 @@ public class SetService {
   }
 
   public SearchResponse getCurrentMembersFromIri(String iri, boolean includeInactive) {
-    return setRepository.getCurrentMembersFromIri(iri,includeInactive);
+    return setRepository.getCurrentMembersFromIri(iri, includeInactive);
   }
 
   private static final class SubsetTree {

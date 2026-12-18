@@ -54,7 +54,7 @@ class FunctionService {
     requireNotNull(iri) { NO_ENTITY_IRI_WHERE_IN_REQUEST_BODY }
     CachedObjectMapper().use { om ->
       val schemeIri = iri.substring(0, iri.lastIndexOf("#") + 1)
-      val schemes: MutableList<EntityReferenceNode> =
+      val schemes: List<EntityReferenceNode> =
         entityService.getImmediateChildren(IM.ROOT_NAMESPACE.toString(), mutableListOf(), 1, 1000, false)
       val schemesFiltered = schemes.filter { s -> s.iri == schemeIri }
       val schemesFilteredIriRef = schemesFiltered
@@ -65,7 +65,7 @@ class FunctionService {
   }
 
   private fun getMapTypes(): JsonNode? {
-    val results: MutableList<EntityReferenceNode> =
+    val results: List<EntityReferenceNode> =
       entityService.getImmediateChildren(NAMESPACE.IM.toString() + "MapType", null, 1, 200, false)
     CachedObjectMapper().use { om ->
       val resultIris =
@@ -82,7 +82,7 @@ class FunctionService {
       if (ENTITY_IRI == arg.parameter) entityIri = arg.valueIri.iri
     }
     requireNotNull(entityIri) { NO_ENTITY_IRI_WHERE_IN_REQUEST_BODY }
-    val results: MutableList<EntityReferenceNode> =
+    val results: List<EntityReferenceNode> =
       entityService.getImmediateChildren(IM.ENTITY_TYPES.toString(), null, 1, 200, false)
     CachedObjectMapper().use { om ->
       if (IM.CONCEPT.toString() == entityIri) {
@@ -105,14 +105,14 @@ class FunctionService {
   private fun getLogicOptions(): JsonNode? {
     CachedObjectMapper().use { om ->
       val iris: MutableSet<String> = VocabUtils.asHashSet(SHACL.AND, SHACL.OR, SHACL.NOT)
-      val iriRefs: MutableSet<TTIriRef> = entityService.getNames(iris)
-      val options: MutableList<TTIriRef> = iriRefs.toMutableList()
+      val iriRefs: Set<TTIriRef> = entityService.getNames(iris)
+      val options: List<TTIriRef> = iriRefs.toList()
       return om.valueToTree(options)
     }
   }
 
   private fun getSetEditorIriSchemes(): JsonNode? {
-    val results: MutableList<EntityReferenceNode> =
+    val results: List<EntityReferenceNode> =
       entityService.getImmediateChildren(IM.ROOT_NAMESPACE.toString(), null, 1, 200, false)
     val resultsAsIri =
       results.map { r -> TTIriRef(r.iri, r.name) }
@@ -123,7 +123,7 @@ class FunctionService {
 
   @Throws(JsonProcessingException::class, UserNotFoundException::class)
   private fun getUserEditableSchemes(): JsonNode? {
-    val results: MutableList<EntityReferenceNode> =
+    val results: List<EntityReferenceNode> =
       entityService.getImmediateChildren(IM.ROOT_NAMESPACE.toString(), null, 1, 200, false)
     val resultsAsIri =
       results.map { r -> TTIriRef(r.iri, r.name) }

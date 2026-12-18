@@ -52,7 +52,7 @@ public class SetTextFileExporter {
 
   private boolean hasSubsets(Set<Concept> members) {
     for (Concept member : members) {
-      if (member.getIsContainedIn() != null)
+      if (member.isContainedIn() != null)
         return true;
     }
     return false;
@@ -130,7 +130,7 @@ public class SetTextFileExporter {
     String isExtension = member.getScheme().getIri().contains("sct#") ? "N" : "Y";
     List<String> valueArray;
     if (includeSubsumed)
-      valueArray = List.of(member.isSubsumed() ? "Y" : "N", member.getCode(), member.getName(), status, scheme, usage, isExtension, setName);
+      valueArray = List.of(member.getSubsumed() ? "Y" : "N", member.getCode(), member.getName(), status, scheme, usage, isExtension, setName);
     else valueArray = List.of(member.getCode(), member.getName(), status, scheme, usage, isExtension, setName);
 
     ArrayList<String> values = new ArrayList<>(valueArray);
