@@ -23,9 +23,6 @@ import java.util.stream.Collectors;
 
 
 public class SetNamer {
-	public Map<String, QuerySet> unnamedSets= new HashMap<>();
-  public Map<String,QuerySet> duplicateSetNames= new HashMap<>();
-
 
 	private static final String DEFAULT_MODEL = "Qwen4-35B-A3B-NVFP4";
 
@@ -57,7 +54,7 @@ public class SetNamer {
 
   public List<TTIriRef> exportDuplicateSetNames(Set<String> schemes,Path output) throws IOException {
     Map<String, Set<String>> duplicateNames = getDuplicateSetNames(schemes);
-    getDuplicateNameMembers(duplicateNames);
+    Map<String,QuerySet> duplicateSetNames= getDuplicateNameMembers(duplicateNames);
     int i=0;
     List<TTIriRef> namedSets = new ArrayList<>();
     for (Map.Entry<String, QuerySet> entry : duplicateSetNames.entrySet()) {
@@ -65,11 +62,13 @@ public class SetNamer {
       String setId = entry.getKey();
       QuerySet set = entry.getValue();
       List<String> memberNames = new ArrayList<>();
+      List<String> usedNames= new ArrayList<>();
       set.members.forEach(m -> memberNames.add(m.getName()));
       try {
-        SetName sn = nameSet(setId, memberNames, null);
+        SetName sn = nameSet(setId, memberNames, usedNames);
         namedSets.add(new TTIriRef().setIri(setId).setName(sn.name())
           .setDescription(sn.description()));
+        usedNames.add(sn.name());
         System.out.printf("[%d/%d] %s -> %s%n", i, memberNames.size(), setId, sn.name());
       } catch (Exception e) {
         throw new IOException(e.getMessage(), e);
@@ -83,7 +82,7 @@ public class SetNamer {
         out.newLine();
       }
       int q = 0;
-      for (Map.Entry<String, QuerySet> entry : unnamedSets.entrySet()) {
+      for (Map.Entry<String, QuerySet> entry : duplicateSetNames.entrySet()) {
         q++;
         String setId = entry.getKey();
         QuerySet set = entry.getValue();
@@ -107,9 +106,8 @@ public class SetNamer {
   }
 
 	public List<TTIriRef> exportAllUnnamedSets(Path output) throws IOException {
-
     System.out.println("Getting unnamed sets");
-    getUnnamedSets();
+    Map<String, QuerySet> unnamedSets= getUnnamedSets();
     List<TTIriRef> namedSets = new ArrayList<>();
     int i = 0;
     for (Map.Entry<String, QuerySet> entry : unnamedSets.entrySet()) {
@@ -219,7 +217,8 @@ public class SetNamer {
   }
 
 
-  private void getDuplicateNameMembers(Map<String,Set<String>> duplicateNames) throws IOException {
+  private Map<String,QuerySet> getDuplicateNameMembers(Map<String,Set<String>> duplicateNames) throws IOException {
+    Map<String,QuerySet> duplicateSetNames= new HashMap<>();
     for (Map.Entry<String,Set<String>> entry: duplicateNames.entrySet()) {
       for (String set : entry.getValue()) {
         String spq = """
@@ -238,7 +237,7 @@ public class SetNamer {
               BindingSet bs = rs.next();
               String iri = bs.getValue("set").stringValue();
               duplicateSetNames.computeIfAbsent(iri, s -> new QuerySet());
-              QuerySet querySet = unnamedSets.get(iri);
+              QuerySet querySet = duplicateSetNames.get(iri);
               querySet.members.add(TTIriRef.iri(bs.getValue("member").stringValue()).setName(bs.getValue("memberName").stringValue()));
 
             }
@@ -246,9 +245,10 @@ public class SetNamer {
         }
       }
     }
-}
+    return duplicateSetNames;
+  }
 
-	private void getUnnamedSets() throws IOException {
+	private Map<String,QuerySet> getUnnamedSets() throws IOException {
 		String spq = """
 			Select distinct ?set ?member ?memberName
 			where {
@@ -263,6 +263,7 @@ public class SetNamer {
 			  }
 			}
 			""";
+    Map<String, QuerySet> unnamedSets= new HashMap<>();
 		Set<String> usedQueries = new HashSet<>();
 		try (IMDB conn = IMDB.getConnection()) {
 			TupleQuery qry = conn.prepareTupleSparql(spq);
@@ -279,5 +280,6 @@ public class SetNamer {
 				}
 			}
 		}
+    return unnamedSets;
 	}
 }

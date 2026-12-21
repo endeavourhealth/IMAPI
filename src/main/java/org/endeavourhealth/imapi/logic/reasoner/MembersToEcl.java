@@ -10,6 +10,7 @@ import org.endeavourhealth.imapi.model.imq.Query;
 import org.endeavourhealth.imapi.model.tripletree.TTEntity;
 import org.endeavourhealth.imapi.model.tripletree.TTIriRef;
 import org.endeavourhealth.imapi.transforms.IMQToECL;
+import org.endeavourhealth.imapi.vocabulary.NAMESPACE;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -56,14 +57,14 @@ public String getEclFromMembers(String iri) {
     if (!inclusionAncestors.isEmpty()) {
       for (String ancestor : inclusionAncestors) {
         count++;
-        ancestor = ancestor.substring(ancestor.lastIndexOf("#") + 1);
+        ancestor = getEclCode(ancestor);
         if (count > 0) ecl.append("OR ");
         ecl.append("<< ").append(ancestor).append("\n");
       }
     }
     count=0;
     for (String member:members){
-      member= member.substring(member.lastIndexOf("#")+1);
+      member= getEclCode(member);
       count++;
       if (count>1||!inclusionAncestors.isEmpty())
         ecl.append("OR ");
@@ -74,7 +75,7 @@ public String getEclFromMembers(String iri) {
       ecl.append("MINUS (");
       count = -1;
       for (String exclude : exclusions) {
-        exclude = exclude.substring(exclude.lastIndexOf("#") + 1);
+        exclude = getEclCode(exclude);
         count++;
         if (count > 0)
           ecl.append("OR ");
@@ -85,6 +86,12 @@ public String getEclFromMembers(String iri) {
     return ecl.toString();
   }
 
+  private String getEclCode(String iri){
+   String namespace= iri.substring(0,iri.lastIndexOf("#")+1);
+   if (namespace.equals(NAMESPACE.SNOMED.toString()))
+     return iri.substring(iri.lastIndexOf("#")+1);
+   else return iri;
+  }
   private String getEclFromSubsets(String iri) {
   Set<TTIriRef> subsets= setRepository.getSubsetIrisWithNames(iri);
   if (subsets.isEmpty())
