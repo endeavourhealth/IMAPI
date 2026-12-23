@@ -7,6 +7,8 @@ data class MySQLQuery(
   var savingAs: String? = null,
   var update: String? = null,
   var insert: String? = null,
+  /** Whether the final select is `SELECT DISTINCT` (e.g. one cohort row per entity, however many rows matched it). */
+  var distinct: Boolean = false,
 ) {
   val nodeToTableMap: HashMap<String, Table> = hashMapOf()
 
@@ -16,7 +18,9 @@ data class MySQLQuery(
     append(withs.joinToString(",\n") { it.toSql() })
     // MySQL's TempTable engine loses materialised CTEs that are referenced from several places in long CTE
     // chains ("Table '#sql...' doesn't exist"); the MEMORY engine does not have this bug.
+    // an optimizer hint must come straight after SELECT, before DISTINCT
     append("\nSELECT $TEMP_TABLE_ENGINE_HINT ")
+    if (distinct) append("DISTINCT ")
     append(selects.joinToString(",\n") { it.toSql() })
     append("\nFROM ${withs.last().alias}")
     append(joins.joinToString("\n") { it.toSql() })

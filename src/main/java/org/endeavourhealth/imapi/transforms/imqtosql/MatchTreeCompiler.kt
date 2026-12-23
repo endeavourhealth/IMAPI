@@ -129,7 +129,8 @@ internal class MatchTreeCompiler(
       ),
       fromAlias = previous.alias,
       entityKeyField = previousKey,
-      isCarrierAliased = previous.isCarrierAliased
+      isCarrierAliased = previous.isCarrierAliased,
+      distinct = false // a subset of the previous step's rows
     )
   }
 
@@ -153,7 +154,8 @@ internal class MatchTreeCompiler(
       ),
       fromAlias = previous.alias,
       entityKeyField = previousKey,
-      isCarrierAliased = previous.isCarrierAliased
+      isCarrierAliased = previous.isCarrierAliased,
+      distinct = false // a subset of the previous step's rows
     )
   }
 
@@ -367,12 +369,17 @@ internal class MatchTreeCompiler(
       )
     )
 
+    // the inner rows are only tested for a match, and the outer keeps each previous row with none, so neither
+    // layer needs DISTINCT
+    with.distinct = false
     val wrapped = MySQLWith(
       table = with.table,
       alias = with.alias,
       selects = mutableListOf(MySQLSelect(carrySelectFrom(previous))),
       subQuery = with,
-      entityKeyField = carryEntityKeyFrom(previous)
+      entityKeyField = carryEntityKeyFrom(previous),
+      distinct = false,
+      materializeSubquery = true
     )
 
     wrapped.joins.add(rightJoinSubqueryTo(previous, fk, fkLast))

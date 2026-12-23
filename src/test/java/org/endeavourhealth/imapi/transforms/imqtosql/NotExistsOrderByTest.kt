@@ -36,5 +36,27 @@ class NotExistsOrderByTest {
     assertTrue(antiJoin.contains("`sq`.patient_id IS NULL"), antiJoin)
     assertFalse(antiJoin.contains("rn != "), antiJoin)
     assertFalse(antiJoin.contains("rn` != "), antiJoin)
+    // the anti-join never filters on a row number, so none is computed, and neither layer deduplicates
+    assertFalse(antiJoin.contains("ROW_NUMBER()"), antiJoin)
+    assertFalse(antiJoin.contains("SELECT DISTINCT"), antiJoin)
+    // without DISTINCT, the sub-select must still be materialised, or MySQL runs the RIGHT JOIN row by row
+    assertTrue(antiJoin.contains("SELECT /*+ NO_MERGE(sq) */ "), antiJoin)
+  }
+
+  @Test
+  fun latestStepNeedsNoDistinct() {
+    val latest = cte(sqlFor("notExistsLatest.json"), "Latest_DM_COD_lte")
+
+    // the row number makes every row unique, so neither the window layer nor the rn filter deduplicates
+    assertTrue(latest.contains("ROW_NUMBER() OVER(PARTITION BY"), latest)
+    assertFalse(latest.contains("SELECT DISTINCT"), latest)
+  }
+
+  @Test
+  fun cohortInsertHasOneRowPerEntity() {
+    val sql = sqlFor("notExistsLatest.json")
+
+    assertTrue(sql.startsWith("INSERT INTO dataset.cohort_results"), sql)
+    assertTrue(sql.contains("\nSELECT /*+ SET_VAR(internal_tmp_mem_storage_engine=MEMORY) */ DISTINCT "), sql)
   }
 }

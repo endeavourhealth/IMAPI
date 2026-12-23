@@ -33,9 +33,13 @@ class FromStepTest {
     val then = cte(sqlFor("thenFromLatest.json"), "then_HYP_COD_date_lte_search_date")
 
     assertTrue(then.contains("FROM Latest_HYPRES_COD_HYP_COD_lte"), then)
-    assertTrue(then.contains("Latest_HYPRES_COD_HYP_COD_lte.core_concept_id = dataset.concept_tct.im1dbid"), then)
-    assertTrue(then.contains("concept_tct.parent = 'http://snomed.info/sct#999006611000230105'"), then)
+    // the concept set is a semi-join (IN), not a join that could repeat rows
+    assertTrue(then.contains("Latest_HYPRES_COD_HYP_COD_lte.core_concept_id IN ("), then)
+    assertTrue(then.contains("value_set.parent = 'http://snomed.info/sct#999006611000230105'"), then)
+    assertFalse(then.contains("JOIN dataset.concept_tct"), then)
     assertFalse(then.contains("FROM observation"), then)
     assertFalse(then.contains("observation.patient_id"), then)
+    // a filter over one step's whole rows, with no join, cannot repeat a row, so it needs no DISTINCT
+    assertFalse(then.contains("SELECT DISTINCT"), then)
   }
 }
