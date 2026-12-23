@@ -39,32 +39,38 @@ internal object ColumnPruning {
       val refs = laterSql.flatMap { columnRefs(name, it) }.toMutableSet()
       // the final select reads its FROM step's columns by bare name too (a dataset's JSON_OBJECT values)
       if (i == withs.lastIndex) refs += bareColumnNames(finalSql) - stepNames
-      pruneWith(with, if (ALL in refs) null else refs)
+      pruneWith(with, if (ALL in refs) null else refs, stepNames)
     }
   }
 
   /** Narrows [with] to [needed] (null: keep every column), then its sub-select to what [with] reads from it. */
-  private fun pruneWith(with: MySQLWith, needed: Set<String>?) {
+  private fun pruneWith(with: MySQLWith, needed: Set<String>?, stepNames: Set<String>) {
     with.freezeDistinct()
     if (with.unionWiths.isNotEmpty()) {
       // union branches line up by position, so only their insides are narrowed
-      with.unionWiths.forEach { pruneWith(it, null) }
+      with.unionWiths.forEach { pruneWith(it, null, stepNames) }
       return
     }
-    if (needed != null) narrowStarSelect(with, needed)
+    if (needed != null) narrowStarSelect(with, needed, stepNames)
     val subQuery = with.subQuery ?: return
     val refs = columnRefs(with.subQueryAlias, with.ownClausesSql())
-    pruneWith(subQuery, if (ALL in refs) null else refs)
+    pruneWith(subQuery, if (ALL in refs) null else refs, stepNames)
   }
 
-  private fun narrowStarSelect(with: MySQLWith, needed: Set<String>) {
+  private fun narrowStarSelect(with: MySQLWith, needed: Set<String>, stepNames: Set<String>) {
     val stars = with.selects.withIndex().filter { it.value.alias == null && STAR_SELECT.matches(it.value.name) }
     val (index, star) = stars.singleOrNull() ?: return
     val source = star.name.removeSuffix(".*")
 
     // A base table's primary key keeps its rows distinct, so a DISTINCT step drops no more rows than before. A step
     // reading another step needs nothing extra: that step's rows already carry whatever keeps them apart.
-    val readsBaseTable = with.subQuery == null && with.fromAlias == null && source.trim('`') == (with.table.alias ?: with.table.table)
+    val readsNamedTable = with.subQuery == null && with.fromAlias == null && source.trim('`') == (with.table.alias ?: with.table.table)
+    // A `from` step's table is a copy of the base table's mapping renamed to the earlier step, so it still has a primary
+    // key, but the step may not provide that column (a union of branches has only the key and carried properties).
+    val readsStep = readsNamedTable && with.table.table.trim('`') in stepNames
+    // with no key known to keep its rows apart, a DISTINCT step must keep every column or it could drop more rows
+    if (readsStep && with.distinct == true) return
+    val readsBaseTable = readsNamedTable && !readsStep
     val rowKey = with.table.primaryKey.takeIf { readsBaseTable && it.isNotEmpty() }
 
     // named selects (row numbers, functional joins, returned properties) are kept as they are
