@@ -56,6 +56,7 @@ class SearchResultSummary {
     private set
   var key: MutableSet<String>? = null
     private set
+  @get:JsonProperty("isA")
   var isA: MutableSet<TTIriRef>? = hashSetOf()
     private set
 

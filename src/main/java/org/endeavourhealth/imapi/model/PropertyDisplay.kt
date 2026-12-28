@@ -1,5 +1,6 @@
 package org.endeavourhealth.imapi.model
 
+import com.fasterxml.jackson.annotation.JsonProperty
 import org.endeavourhealth.imapi.model.tripletree.TTIriRef
 
 class PropertyDisplay {
@@ -9,14 +10,18 @@ class PropertyDisplay {
     private set
   var property: MutableList<TTIriRef> = mutableListOf()
     private set
+  @get:JsonProperty("type")
   var type: MutableList<TTIriRef> = mutableListOf()
     private set
   var cardinality: String? = null
     private set
+  @get:JsonProperty("isOr")
   var isOr: Boolean? = null
     private set
+  @get:JsonProperty("isType")
   var isType: Boolean? = null
     private set
+  @get:JsonProperty("isNode")
   var isNode: Boolean? = null
     private set
   var reverseCardinality: String? = null
@@ -62,6 +67,7 @@ class PropertyDisplay {
     return this
   }
 
+  @JsonProperty("type")
   fun setType(type: MutableList<TTIriRef>): PropertyDisplay {
     this.type = type
     return this

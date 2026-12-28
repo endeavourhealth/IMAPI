@@ -3,11 +3,13 @@ package org.endeavourhealth.imapi.logic.service;
 import ca.uhn.fhir.context.FhirContext;
 import ca.uhn.fhir.parser.IParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.endeavourhealth.imapi.dataaccess.EntityRepository;
 import org.endeavourhealth.imapi.dataaccess.SetRepository;
 import org.endeavourhealth.imapi.errorhandling.GeneralCustomException;
 import org.endeavourhealth.imapi.filer.TTFilerException;
+import org.endeavourhealth.imapi.logic.CachedObjectMapper;
 import org.endeavourhealth.imapi.logic.exporters.SetExporter;
 import org.endeavourhealth.imapi.logic.exporters.SetTextFileExporter;
 import org.endeavourhealth.imapi.logic.reasoner.MembersToEcl;
@@ -28,6 +30,7 @@ import org.endeavourhealth.imapi.model.tripletree.TTArray;
 import org.endeavourhealth.imapi.model.tripletree.TTEntity;
 import org.endeavourhealth.imapi.model.tripletree.TTIriRef;
 import org.endeavourhealth.imapi.model.tripletree.TTValue;
+import org.endeavourhealth.imapi.transforms.ECLToIMQ;
 import org.endeavourhealth.imapi.transforms.IMQToECL;
 import org.endeavourhealth.imapi.utility.FhirContextHolder;
 import org.endeavourhealth.imapi.vocabulary.GRAPH;
@@ -143,8 +146,13 @@ public class SetService {
   public SearchResponse
   getMembersFromQuery(ECLQueryRequest request) throws QueryException {
     EclService eclService = new EclService();
-
     return eclService.eclSearch(request);
+  }
+
+
+
+  public Set<String>getDescendants(String iri){
+    return setRepository.getDescendants(iri);
   }
 
   public SetContent getSetContent(SetOptions options) throws QueryException, JsonProcessingException {
@@ -425,6 +433,15 @@ public class SetService {
 
   public SearchResponse getCurrentMembersFromIri(String iri, boolean includeInactive) {
     return setRepository.getCurrentMembersFromIri(iri,includeInactive);
+  }
+
+  public Query getQueryFromSet(String iri) throws JsonProcessingException {
+    TTEntity entity= entityRepository.getEntityPredicates(iri,Set.of(IM.DEFINITION.toString())).getEntity();
+    if (entity.get(IM.DEFINITION)!=null) {
+      return entity.get(IM.DEFINITION).asLiteral().objectValue(Query.class);
+    }
+    String ecl= new EclService().getEclFromMembers(iri);
+    return new ECLToIMQ().convertECL(ecl);
   }
 
   private static final class SubsetTree {

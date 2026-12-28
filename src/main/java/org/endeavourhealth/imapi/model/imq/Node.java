@@ -20,32 +20,13 @@ public class Node extends Element {
   private String node;
   private String qualifier;
   private boolean cohort;
-  private List<IriLD> in;
+
 
   public Node() {
   }
 
-  public List<IriLD> getIn() {
-    return in;
-  }
 
-  public Node setIn(List<IriLD> in) {
-    this.in = in;
-    return this;
-  }
-  public Node addIn (IriLD in){
-      if (this.in == null) {
-        this.in = new ArrayList<>();
-      }
-      this.in.add(in);
-      return this;
-  }
-  public Node in (Consumer < IriLD > builder) {
-      IriLD in = new IriLD();
-      addIn(in);
-      builder.accept(in);
-      return this;
-  }
+
 
 
   public Node setEntails(Entail entails){

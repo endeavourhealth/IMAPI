@@ -182,20 +182,36 @@ public class EclController {
     }
   }
 
-  @PostMapping(value = "/optimiseOrs", consumes = "application/json", produces = "application/json")
+  @PostMapping(value = "/removeDuplicateClauses", consumes = "application/json", produces = "application/json")
   @Operation(
-    summary = "Optimises ecl ors",
+    summary = "remove redundant nodes",
     description = "simplifies query ors to query is/in if possible"
   )
-  public Query optimiseOrs(
+  public Query removeDuplicateClauses(
     HttpServletRequest request,
-    @RequestBody ECLQueryRequest eclQueryRequest
+    @RequestBody Query query
   ) throws QueryException {
     try (MetricsTimer t = MetricsHelper.recordTime("API.ECL.OptimiseOrs.POST")) {
-      log.debug("optimise ors");
-      eclService.optimiseOrs(eclQueryRequest.getQuery());
-      return eclQueryRequest.getQuery();
+      log.debug("remove duplicate clauses");
+      eclService.removeDuplicates(query);
+      return query;
     }
   }
+  @PostMapping(value = "/removeSubsumedClauses", consumes = "application/json", produces = "application/json")
+  @Operation(
+    summary = "remove subsumed members",
+    description = "simplifies query ors to query is/in if possible"
+  )
+  public Query removeSubsumedClauses(
+    HttpServletRequest request,
+    @RequestBody Query query
+  ) throws QueryException {
+    try (MetricsTimer t = MetricsHelper.recordTime("API.ECL.OptimiseOrs.POST")) {
+      log.debug("remove subsumed clauses");
+      eclService.removeSubsumedClauses(query);
+      return query;
+    }
+  }
+
 
 }

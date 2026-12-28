@@ -1,5 +1,6 @@
 package org.endeavourhealth.imapi.model.set
 
+import com.fasterxml.jackson.annotation.JsonProperty
 import org.endeavourhealth.imapi.model.tripletree.TTIriRef
 import java.io.Serializable
 
@@ -8,6 +9,7 @@ class ExportSet : Serializable {
     private set
   var members: MutableList<SetMember>? = mutableListOf()
     private set
+  @get:JsonProperty("isLimited")
   var isLimited: Boolean = false
     private set
 

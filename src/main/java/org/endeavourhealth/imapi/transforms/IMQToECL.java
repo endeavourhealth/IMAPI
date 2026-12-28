@@ -118,14 +118,17 @@ public class IMQToECL {
 
   private boolean isBlankMatch(Query query) {
     if (query.getIs() != null && query.getWhere() == null){
-      return query.getIs().getIri() == null && query.getIs().getIn() == null && query.getIs().getQuery() == null;
+      return query.getIs().getIri() == null && query.getIs().getQuery() == null;
     }
     return false;
   }
 
   public ECLType getEclType(Query query) {
-    if (query.getWhere() != null)
-      return ECLType.refined;
+    if (query.getWhere() != null) {
+      if (query.getAnd() != null || query.getOr() != null)
+        return ECLType.compoundRefined;
+      else return ECLType.refined;
+    }
     if (query.getAnd() != null || query.getOr() != null) {
       return ECLType.compound;
     } else return ECLType.simple;
@@ -163,8 +166,16 @@ public class IMQToECL {
       return;
     if (matchType == ECLType.simple) {
       matchInstanceOf(query, ecl, includeNames);
-    } else if (matchType == ECLType.refined) {
+    }
+    else if (matchType == ECLType.compoundRefined) {
+      ecl.append("(");
       match(query, ecl, includeNames, true);
+      ecl.append(")");
+      addRefinementsToMatch(query, ecl, includeNames, false);
+      ecl.append("\n");
+    }
+    else if (matchType == ECLType.refined) {
+      match(query, ecl, includeNames, isNested);
       addRefinementsToMatch(query, ecl, includeNames, false);
       ecl.append("\n");
     } else if (matchType == ECLType.compound) {
@@ -178,18 +189,15 @@ public class IMQToECL {
 
   private void match(Query query, StringBuilder ecl, boolean includeNames, boolean isNested) throws QueryException {
     Node is= query.getIs();
-    if ((is== null || (is.getIri() == null && is.getQuery() == null &&is.getIn()==null)) && query.getOr() == null && query.getAnd() == null) {
+    if ((is== null || (is.getIri() == null && is.getQuery() == null)) && query.getOr() == null && query.getAnd() == null) {
       if (query.getWhere() != null)
         ecl.append("*");
       else throw new QueryException("Must have concept if no refinement");
-    } else if (query.getIs() != null) {
+    }
+    if (query.getIs() != null) {
       matchInstanceOf(query, ecl, includeNames);
     } else {
-      if (isNested)
-        ecl.append("(");
       compound(query, ecl, includeNames);
-      if (isNested)
-        ecl.append(")");
     }
   }
 
@@ -210,8 +218,6 @@ public class IMQToECL {
   private boolean needsExcludeBracket(List<Query> queries) {
     if (queries.size() > 1) return true;
     for (Query m : queries) {
-      if (m.getIs()!=null &&m.getIs().getIn()!=null &&m.getIs().getIn().size()>1)
-        return true;
       if (m.getWhere() != null) return true;
       if (m.getAnd() != null || m.getOr() != null) return true;
     }
@@ -290,7 +296,7 @@ public class IMQToECL {
 
   private void matchInstanceOf(Query query, StringBuilder ecl, boolean includeNames) throws QueryException {
     Node is= query.getIs();
-    if (is.getIri() == null && is.getQuery() == null && query.getWhere() == null &&is.getIn()==null)
+    if (is.getIri() == null && is.getQuery() == null && query.getWhere() == null)
       throw new QueryException("Must have concept if no refinement");
     if (query.getIs().isInvalid())
       setErrorStatus(ecl, "unknown concept");
@@ -299,21 +305,6 @@ public class IMQToECL {
       ecl.append("(");
       expressionMatch(query.getIs().getQuery(), ecl, includeNames, false);
       ecl.append(")");
-    } else if (is.getIn()!=null) {
-      ecl.append(getSubsumption(is));
-      if (!getSubsumption(is).isEmpty())
-        ecl.append("(");
-      int count=0;
-      for (IriLD iriLD : is.getIn()){
-        count++;
-        if (count>1)
-          ecl.append("OR ");
-        addInConcept(ecl, includeNames,iriLD.getIri(),iriLD.getName());
-        ecl.append("\n");
-      }
-      if (!getSubsumption(is).isEmpty())
-        ecl.append(")");
-
     }
       else
         addClass(query.getIs(), ecl, includeNames);

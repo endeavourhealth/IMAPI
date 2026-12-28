@@ -1,5 +1,6 @@
 package org.endeavourhealth.imapi.model.codegen
 
+import com.fasterxml.jackson.annotation.JsonProperty
 import org.endeavourhealth.imapi.model.tripletree.TTIriRef
 
 class DataModelProperty {
@@ -7,6 +8,7 @@ class DataModelProperty {
     private set
   var dataType: TTIriRef? = null
     private set
+  @get:JsonProperty("isModel")
   var isModel: Boolean? = null
     private set
   var comment: String? = null

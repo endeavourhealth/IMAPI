@@ -39,8 +39,18 @@ public class QueryRequest implements ContextMap {
   @Getter
   private DatabaseOption language;
   private boolean includeInactive;
+  private Set<TTIriRef> schemeFilter;
 
   public QueryRequest() {
+  }
+
+  public Set<TTIriRef> getSchemeFilter() {
+    return schemeFilter;
+  }
+
+  public QueryRequest setSchemeFilter(Set<TTIriRef> schemeFilter) {
+    this.schemeFilter = schemeFilter;
+    return this;
   }
 
   public boolean isIncludeInactive() {

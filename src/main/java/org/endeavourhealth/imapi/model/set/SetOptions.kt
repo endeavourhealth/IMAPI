@@ -1,5 +1,7 @@
 package org.endeavourhealth.imapi.model.set
 
+import com.fasterxml.jackson.annotation.JsonProperty
+
 class SetOptions {
   var setIri: String? = null
     private set
@@ -13,6 +15,7 @@ class SetOptions {
     private set
   var schemes: MutableList<String>? = null
     private set
+  @get:JsonProperty("includeIM1id")
   var isIncludeIM1id: Boolean = false
     private set
   var subsumptions: MutableList<String>? = null

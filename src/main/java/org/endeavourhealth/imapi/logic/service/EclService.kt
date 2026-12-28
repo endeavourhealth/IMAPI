@@ -2,17 +2,18 @@ package org.endeavourhealth.imapi.logic.service
 
 import org.endeavourhealth.imapi.dataaccess.SetRepository
 import org.endeavourhealth.imapi.logic.reasoner.MembersToEcl
+import org.endeavourhealth.imapi.logic.reasoner.SetMemberGenerator
 import org.endeavourhealth.imapi.model.iml.Concept
 import org.endeavourhealth.imapi.model.iml.Page
 import org.endeavourhealth.imapi.model.imq.*
 import org.endeavourhealth.imapi.model.responses.SearchResponse
 import org.endeavourhealth.imapi.model.search.SearchResultSummary
-import org.endeavourhealth.imapi.queryengine.LogicOptimizer
 import org.endeavourhealth.imapi.queryengine.QueryDescriptor
 import org.endeavourhealth.imapi.queryengine.SparqlOptimizer
 import org.endeavourhealth.imapi.transforms.ECLToIMQ
 import org.endeavourhealth.imapi.transforms.IMQToECL
 import org.springframework.stereotype.Component
+import java.util.stream.Collectors
 
 @Component
 class EclService {
@@ -72,6 +73,9 @@ class EclService {
 
   @Throws(QueryException::class)
   fun eclSearch(request: ECLQueryRequest): SearchResponse {
+    var schemes= SetMemberGenerator.getSchemesFromQuery(request.query)
+    if (schemes.isNotEmpty())
+      request.schemeFilter = schemes
     SparqlOptimizer().optimizeQuery(request.query)
     var totalCount = getEclSearchTotalCount(request)
     val evaluated = evaluateECLQuery(request)
@@ -150,8 +154,81 @@ class EclService {
     return ecl
   }
 
-  fun optimiseOrs(query: Query){
-    LogicOptimizer.optimiseOrs(query);
+
+  fun removeDuplicates(query: Query) {
+    if (query.and!=null){
+      for (and in query.and){
+        removeDuplicates(and)
+      }
+    }
+    if (query.or != null) {
+      val included: MutableSet<String> = mutableSetOf()
+      var i = 0
+      while (i < query.or.size) {
+        if (query.or[i].where!= null) continue
+        val entails = query.or[i].`is`.entails
+        if (isSubset(entails,query.or[i].`is`.iri,included)){
+          query.or.removeAt(i)
+        } else {
+          i++
+        }
+      }
+      included.clear()
+      i = query.or.size-1
+      while (i >-1) {
+        val entails = query.or[i].`is`.entails
+        if (query.or[i].where!= null) continue
+        if (isSubset(entails,query.or[i].`is`.iri,included)){
+          query.or.removeAt(i)
+        }
+        i--;
+      }
+    }
   }
+
+
+  private fun isSubset(entails: Entail?, iri:String, includes: MutableSet<String>): Boolean{
+    if (entails==Entail.descendantsOf) {
+      val descendants = setRepository.getDescendants(iri);
+      if (includes.isNotEmpty() &&includes.containsAll(descendants))
+        return true;
+      else includes.addAll(descendants);
+      return false;
+    }
+    else if (entails==Entail.descendantsOrSelfOf) {
+      val descendants = setRepository.getDescendantsOrSelf(iri);
+      if (includes.isNotEmpty() &&includes.containsAll(descendants))
+        return true;
+      else includes.addAll(descendants);
+      return false;
+    }
+    else if (entails== null) {
+      if (includes.isNotEmpty()&&includes.contains(iri))
+        return true;
+      else includes.add(iri);
+      return false;
+    }
+    return false;
+  }
+
+  fun removeSubsumedClauses(query: Query) :Query {
+    val members: MutableSet<Concept> =setRepository.getMembersFromDefinition(query,null)
+    val memberIris= members.stream().map { c->c.iri }.collect(Collectors.toSet())
+    if (query.or != null) {
+      var i = 0
+      while (i < query.or.size) {
+        if (isSubsumed(query.or[i].`is`.iri,memberIris))
+          query.or.removeAt(i)
+        else
+          i++
+      }
+    }
+    return query
+  }
+
+  private fun isSubsumed(iri: String, memberIris: MutableSet<String>): Boolean {
+    return setRepository.isSubsumedBy(iri,memberIris)
+  }
+
 
 }

@@ -1,5 +1,6 @@
 package org.endeavourhealth.imapi.model.search
 
+import com.fasterxml.jackson.annotation.JsonProperty
 import org.endeavourhealth.imapi.model.tripletree.TTIriRef
 import java.util.*
 import kotlin.math.min
@@ -31,6 +32,7 @@ class EntityDocument {
     private set
   var match: String? = null
     private set
+  @get:JsonProperty("isA")
   var isA: MutableSet<TTIriRef> = hashSetOf()
     private set
   var memberOf: MutableSet<TTIriRef> = hashSetOf()
@@ -39,6 +41,7 @@ class EntityDocument {
     private set
   var binding: MutableSet<String>? = null
     private set
+  @get:JsonProperty("isDescendentOf")
   var isDescendentOf: MutableList<TTIriRef> = arrayListOf()
     private set
 

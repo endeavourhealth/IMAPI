@@ -71,6 +71,7 @@ public class TTToOWLEL {
     for (TTPrefix prefix : prefixes) {
       prefixManager.setPrefix(prefix.getPrefix() + ":", prefix.getIri());
     }
+    prefixManager.setPrefix("urn"+":","urn");
     PrefixDocumentFormat ontologyFormat = new FunctionalSyntaxDocumentFormat();
     ontologyFormat.copyPrefixesFrom(prefixManager);
     manager.setOntologyFormat(ontology, ontologyFormat);

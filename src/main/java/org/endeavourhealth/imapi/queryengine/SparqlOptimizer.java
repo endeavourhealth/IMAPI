@@ -157,7 +157,7 @@ public class SparqlOptimizer {
       Query orQuery = new Query();
       orQuery.setIs(node);
       propertyQuery.addOr(orQuery);
-      conceptSet.addAll(setRepo.getMembersFromDefinition(orQuery));
+      conceptSet.addAll(setRepo.getMembersFromDefinition(orQuery,null));
     }
     return conceptSet.stream()
       .map(c -> new Node().setIri(c.getIri()))

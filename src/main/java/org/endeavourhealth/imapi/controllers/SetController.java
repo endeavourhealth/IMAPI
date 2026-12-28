@@ -19,6 +19,7 @@ import org.endeavourhealth.imapi.model.customexceptions.DownloadException;
 import org.endeavourhealth.imapi.model.iml.Concept;
 import org.endeavourhealth.imapi.model.imq.ECLQueryRequest;
 import org.endeavourhealth.imapi.model.imq.Node;
+import org.endeavourhealth.imapi.model.imq.Query;
 import org.endeavourhealth.imapi.model.imq.QueryException;
 import org.endeavourhealth.imapi.model.requests.EditRequest;
 import org.endeavourhealth.imapi.model.requests.SetDistillationRequest;
@@ -128,6 +129,16 @@ public class SetController {
       return setService.getMembersFromQuery(eclRequest);
     }
   }
+  @GetMapping(value = "/protected/descendants")
+  @Operation(summary = "gets descendants of an iri not including itself")
+  public Set<String> getDescendants(
+    HttpServletRequest request,
+    @RequestParam(name = "iri") String iri) throws IOException, QueryException {
+    try (MetricsTimer t = MetricsHelper.recordTime("API.Entity.EclFromMembers.GET")) {
+      log.debug("getDescendantsOfIri");
+      return setService.getDescendants(iri);
+    }
+  }
 
   @GetMapping(value = "/protected/export")
   @Operation(summary = "Export set", description = "Exporting an expanded set to IM1")
@@ -212,6 +223,19 @@ public class SetController {
     }
   }
 
+  @GetMapping(value = "/protected/queryFromSet")
+  @Operation(summary = "gets the query definition from a set", description = "From an iri either creates the query definition or created it from members")
+  public Query getQueryFromSet(
+    HttpServletRequest request,
+    @RequestParam(name = "iri") String iri
+  ) throws IOException, QueryException {
+    try (MetricsTimer t = MetricsHelper.recordTime("API.Set.SetDiff.GET")) {
+      log.debug("getQuery from set");
+      return setService.getQueryFromSet(iri);
+    }
+  }
+
+
   @PostMapping(value = "/private/updateSubsetsFromSuper")
   @Operation(summary = "Update subsets from super", description = "Updates subsets from a superclass according to the provided entity details.")
   public void updateSubsetsFromSuper(@RequestBody EditRequest editRequest, HttpServletRequest request) throws IOException, TTFilerException, UserAuthorisationException, UserNotFoundException {
@@ -223,5 +247,6 @@ public class SetController {
       setService.updateSubsetsFromSuper(user.getUsername(), editRequest.getEntity(), editRequest.getNamespace());
     }
   }
+
 
 }

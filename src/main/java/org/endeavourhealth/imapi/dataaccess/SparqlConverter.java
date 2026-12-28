@@ -18,15 +18,19 @@ public class SparqlConverter {
   private Update update;
   private Set<TTIriRef> statusFilter;
   private Set<TTIriRef> schemeFilter;
+  private boolean activeOnly;
 
   public SparqlConverter(QueryRequest queryRequest) throws QueryException {
     this.queryRequest = queryRequest;
     if (queryRequest.getQuery() != null) {
       this.query = queryRequest.getQuery();
       new QueryValidator().validateQuery(this.query);
+      if (query.isActiveOnly())
+        this.activeOnly = true;
     } else
       this.update = queryRequest.getUpdate();
-
+    if (queryRequest.getSchemeFilter()!=null)
+      this.schemeFilter = queryRequest.getSchemeFilter();
   }
 
   public static String iriFromString(String iri) {
@@ -169,6 +173,14 @@ public class SparqlConverter {
     }
 
 
+    sparql.append("\n");
+
+    whereQl.append("}");
+
+    sparql.append(whereQl).append("\n");
+  }
+
+  private void setStatusSchemes(StringBuilder whereQl,String subject) {
     o++;
     String statusVar = "status" + o;
     String schemeVar = "scheme" + o;
@@ -178,7 +190,7 @@ public class SparqlConverter {
       for (TTIriRef status : statusFilter) {
         statusStrings.add("<" + status.getIri() + ">");
       }
-      whereQl.append("?").append(mainEntity).append(" im:status ?").append(statusVar).append(".\n");
+      whereQl.append("?").append(subject).append(" im:status ?").append(statusVar).append(".\n");
       whereQl.append("VALUES ?").append(statusVar).append("{").append(String.join(" ", statusStrings)).append("}\n");
     }
     if (null != schemeFilter && !schemeFilter.isEmpty()) {
@@ -186,19 +198,12 @@ public class SparqlConverter {
       for (TTIriRef scheme : schemeFilter) {
         schemeStrings.add("<" + scheme.getIri() + ">");
       }
-      whereQl.append("?").append(mainEntity).append(" im:scheme ?").append(schemeVar).append(".\n");
+      whereQl.append("?").append(subject).append(" im:scheme ?").append(schemeVar).append(".\n");
       whereQl.append("VALUES ?").append(schemeVar).append("{").append(String.join(" ", schemeStrings)).append("}\n");
     }
     if (query.isActiveOnly()) {
-      whereQl.append("?").append(mainEntity).append(" im:status im:Active.\n");
+      whereQl.append("?").append(subject).append(" im:status im:Active.\n");
     }
-
-
-    sparql.append("\n");
-
-    whereQl.append("}");
-
-    sparql.append(whereQl).append("\n");
   }
 
   public String getCountSparql(Set<TTIriRef> statusFilter, Set<TTIriRef> schemeFilter) throws QueryException {
@@ -241,12 +246,7 @@ public class SparqlConverter {
     if (query.getIs() != null) {
       processMatchInstanceOf(query, whereQl, subject);
     }
-    String pathVariable = null;
-    if (query.getPath() != null) {
-      for (Path pathMatch : query.getPath()) {
-        pathVariable = processPath(whereQl, subject, pathMatch);
-      }
-    }
+
     if (query.getAnd() != null) {
       for (int i = 0; i < query.getAnd().size(); i++) {
         Query subQuery = query.getAnd().get(i);
@@ -256,12 +256,22 @@ public class SparqlConverter {
           processMatch(selectQl, whereQl, subject, subQuery);
       }
     }
-    if (query.getOr() != null) {
+    else if (query.getOr() != null) {
       processOr(selectQl, whereQl, subject, query.getOr());
+    }
+    else {
+      if (query.getIs()==null)
+        setStatusSchemes(whereQl,subject);
     }
 
     o++;
     String object = "object" + o;
+    String pathVariable = null;
+    if (query.getPath() != null) {
+      for (Path pathMatch : query.getPath()) {
+        pathVariable = processPath(whereQl, subject, pathMatch);
+      }
+    }
 
     if (query.getWhere() != null) {
       processWhere(whereQl, subject, query.getWhere(), false);
@@ -300,6 +310,7 @@ public class SparqlConverter {
       whereQl.append(first ? "{ \n" : "UNION {\n");
       first = false;
       processMatch(selectQl, whereQl, subject, or);
+      setStatusSchemes(whereQl,subject);
       whereQl.append("}\n");
     }
   }
@@ -416,20 +427,10 @@ public class SparqlConverter {
     Entail entail = instance.getEntails();
     if (entail == null)
       entail= Entail.equal;
-    if (instance.getIn()==null) {
-      if (instance.isExclude()) {
+    if (instance.isExclude()) {
         outTypes.computeIfAbsent(entail, m -> new ArrayList<>()).add(instance);
-      } else
+    } else
         inTypes.computeIfAbsent(entail, m -> new ArrayList<>()).add(instance);
-    }
-    else {
-      for (IriLD in : instance.getIn()) {
-        if (instance.isExclude()) {
-          outTypes.computeIfAbsent(entail, m -> new ArrayList<>()).add(new Node().setIri(in.getIri()));
-        } else
-          inTypes.computeIfAbsent(entail, m -> new ArrayList<>()).add(new Node().setIri(in.getIri()));
-      }
-    }
   }
 
   private void processMatchIsMemberOf(StringBuilder whereQl, String subject, String object, String inList) {

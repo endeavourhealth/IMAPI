@@ -1,87 +1,50 @@
 package org.endeavourhealth.imapi.logic.reasoner;
 
 import org.endeavourhealth.imapi.dataaccess.SetRepository;
-import org.endeavourhealth.imapi.logic.service.EntityService;
-import org.endeavourhealth.imapi.model.Pageable;
 import org.endeavourhealth.imapi.model.imq.ECLQueryRequest;
 import org.endeavourhealth.imapi.model.imq.Entail;
 import org.endeavourhealth.imapi.model.imq.Node;
 import org.endeavourhealth.imapi.model.imq.Query;
-import org.endeavourhealth.imapi.model.tripletree.TTEntity;
 import org.endeavourhealth.imapi.model.tripletree.TTIriRef;
 import org.endeavourhealth.imapi.transforms.IMQToECL;
 import org.endeavourhealth.imapi.vocabulary.NAMESPACE;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
 public class MembersToEcl {
   private SetRepository setRepository= new SetRepository();
 
 public String getEclFromMembers(String iri) {
-  Pageable<Node> memberNodes= setRepository.getMembers(iri,false,1,10000);
-  if (memberNodes.getResult()==null){
-    return getEclFromSubsets(iri);
-  }
-  Set<String> members= memberNodes.getResult().stream().map(Node::getIri).collect(Collectors.toSet());
-    Set<String> inclusionAncestors = new HashSet<>();
-    Set<String> exclusions = new HashSet<>();
-    Map<String, Map<String, Set<String>>> level0Parents = setRepository.getLevel0ParentInclusions(iri);
-    setRepository.addExclusions(iri, level0Parents);
-    for (String parentIri : level0Parents.keySet()) {
-      members.remove(parentIri);
-      inclusionAncestors.add(parentIri);
-      Map<String, Set<String>> InOrOut = level0Parents.get(parentIri);
-      if (InOrOut.get("inclusion") != null) {
-        for (String include : InOrOut.get("inclusion")) {
-          members.remove(include);
-        }
-      }
-      if (InOrOut.get("exclusion") != null) {
-        for (String exclude : InOrOut.get("exclusion")) {
-          exclusions.add(exclude);
-          members.remove(exclude);
-        }
-      }
-    }
-    int beforeSize = members.size() + 1;
-    while (members.size() != beforeSize) {
-      levelN(members,inclusionAncestors,exclusions);
-      beforeSize = members.size();
-    }
-    setRepository.removeInactives(iri,members);
-   StringBuilder ecl= new StringBuilder();
-    if (!exclusions.isEmpty())
-      ecl.append("(");
-    int count=-1;
-    if (!inclusionAncestors.isEmpty()) {
-      for (String ancestor : inclusionAncestors) {
+  Set<String> descendantsOrSelfOf = setRepository.getDescendantsOrSelfOfFromMembers(iri);
+  Set<String> descendantsOf = setRepository.getDescendantsOfFromMembers(iri);
+  Set<String> orphans = setRepository.getOrphanMembers(iri);
+   StringBuilder ecl= new StringBuilder();;
+    int count=0;
+    if (!descendantsOrSelfOf.isEmpty()) {
+      for (String ancestor : descendantsOrSelfOf) {
         count++;
         ancestor = getEclCode(ancestor);
-        if (count > 0) ecl.append("OR ");
+        if (count > 1) ecl.append("OR ");
         ecl.append("<< ").append(ancestor).append("\n");
       }
     }
-    count=0;
-    for (String member:members){
-      member= getEclCode(member);
-      count++;
-      if (count>1||!inclusionAncestors.isEmpty())
-        ecl.append("OR ");
-      ecl.append(member).append("\n");
-    }
-    if (!exclusions.isEmpty()) {
-      ecl.append(")\n");
-      ecl.append("MINUS (");
-      count = -1;
-      for (String exclude : exclusions) {
-        exclude = getEclCode(exclude);
+
+    if (!descendantsOf.isEmpty()) {
+      for (String ancestor : descendantsOf) {
         count++;
-        if (count > 0)
-          ecl.append("OR ");
-        ecl.append(exclude).append("\n");
+        ancestor = getEclCode(ancestor);
+        if (count > 1) ecl.append("OR ");
+        ecl.append("< ").append(ancestor).append("\n");
       }
-      ecl.append(")");
+    }
+    if (!orphans.isEmpty()) {
+      for (String orphan : orphans) {
+        String member = getEclCode(orphan);
+        count++;
+        if (count > 1)
+          ecl.append("OR ");
+        ecl.append(member).append("\n");
+      }
     }
     return ecl.toString();
   }

@@ -32,9 +32,11 @@ class SetRepository {
   private val log = LoggerFactory.getLogger(javaClass)
 
   @Throws(QueryException::class)
-  fun getMembersFromDefinition(imQuery: Query): MutableSet<Concept> {
+  fun getMembersFromDefinition(imQuery: Query,schemes: MutableSet<TTIriRef>?): MutableSet<Concept> {
     val result: MutableSet<Concept> = mutableSetOf()
     val newRequest = QueryRequest().setQuery(imQuery)
+    if (!schemes.isNullOrEmpty())
+      newRequest.setSchemeFilter(schemes)
     val sql = SparqlConverter(newRequest).getSelectSparql(false, false)
     IMDB.getConnection().use { conn ->
       val qry = conn.prepareTupleSparql(sql)
@@ -1100,34 +1102,117 @@ class SetRepository {
       this.sendUp(sj, conn, graph)
     }
   }
-
-
-
-  fun getLevel0ParentInclusions(iri: String): MutableMap<String, MutableMap<String, MutableSet<String>>> {
+  fun getOrphanMembers(iri: String): MutableSet<String> {
     val spq="""
-      SELECT DISTINCT ?parent ?parentLabel ?inclusion ?inclusionLabel
-      WHERE {
-        ${value("set",iri)}
-        ?set im:hasMember ?parent .
-        ?parent rdfs:label ?parentLabel .
-
-        ?set im:hasMember ?inclusion .
-        ?inclusion im:status im:Active.
-        ?inclusion im:isA ?parent ;
-                   im:scheme sn: ;
-                   rdfs:label ?inclusionLabel .
-        FILTER (?inclusion != ?parent)
-
-        # keep only top-level parents: not a subclass of any other member of the set
-        FILTER NOT EXISTS {
-          ?set im:hasMember ?ancestor .
-          ?parent im:isA ?ancestor .
-          FILTER (?ancestor != ?parent)
+     SELECT DISTINCT ?orphan
+     WHERE {
+         ${value("set", iri)}
+       ?set im:hasMember ?orphan .
+       # Not covered by itself or any ancestor that has all its descendants in the set
+       FILTER NOT EXISTS {
+         ?orphan im:isA ?a .                 # ?a = the member itself or any ancestor
+         ?d im:isA ?a .                      # ?a has at least one descendant in the set
+         FILTER (?d != ?a)
+         ?set im:hasMember ?d .
+         FILTER NOT EXISTS {                 # and every descendant of ?a is in the set
+           ?c im:isA ?a .
+           FILTER (?c != ?a)
+           FILTER NOT EXISTS { ?set im:hasMember ?c }
+         }
+       }
+         filter not exists {?orphan im:subsumedBy ?active.
+                            ?set im:hasMember ?active}
+     }
+    """.trimIndent()
+    val orphans: MutableSet<String> = mutableSetOf()
+    getConnection().use { conn ->
+      val qry = conn.prepareTupleSparql(spq)
+      qry.evaluate().use { rs ->
+        while (rs.hasNext()) {
+          val bs = rs.next()
+          orphans.add(bs.getValue("orphan").stringValue() as String)
         }
       }
+    }
+    return orphans
+  }
+
+
+
+
+  fun getDescendantsOfFromMembers(iri: String): MutableSet<String> {
+    val spq="""
+     SELECT DISTINCT ?parent ?parentLabel
+     WHERE {
+         ${value("set", iri)}
+       ?set im:hasMember ?member .
+       ?member im:isA ?parent .
+       FILTER (?member != ?parent)
+       FILTER NOT EXISTS { ?set im:hasMember ?parent }
+       ?parent rdfs:label ?parentLabel .
+
+       # All descendants are in the set
+       FILTER NOT EXISTS {
+         ?child im:isA ?parent .
+         FILTER (?child != ?parent)
+         FILTER NOT EXISTS { ?set im:hasMember ?child }
+       }
+     }
     """.trimIndent()
-    val inclusions= getNInclusions(spq)
-    return inclusions;
+    val descendantsOf: MutableSet<String> = mutableSetOf()
+    getConnection().use { conn ->
+      val qry = conn.prepareTupleSparql(spq)
+      qry.evaluate().use { rs ->
+        while (rs.hasNext()) {
+          val bs = rs.next()
+          descendantsOf.add(bs.getValue("parent").stringValue() as String)
+        }
+      }
+    }
+    return descendantsOf
+  }
+
+  fun getDescendantsOrSelfOfFromMembers(iri: String): MutableSet<String> {
+    val spq="""
+      SELECT DISTINCT ?parent ?parentLabel
+      WHERE {
+         ${value("set", iri)}
+        ?set im:hasMember ?member .
+        ?member im:isA ?parent .
+        FILTER (?member != ?parent)
+        ?parent rdfs:label ?parentLabel .
+
+        # Keep only parents whose descendants are all in the set
+        FILTER NOT EXISTS {
+          ?child im:isA ?parent .
+          FILTER (?child != ?parent)
+          FILTER NOT EXISTS { ?set im:hasMember ?child }
+        }
+
+        # Remove parents that have an ancestor which also qualifies
+        FILTER NOT EXISTS {
+          ?parent im:isA ?higher .
+          FILTER (?higher != ?parent)
+          FILTER NOT EXISTS {
+            ?child2 im:isA ?higher .
+            FILTER (?child2 != ?higher)
+            FILTER NOT EXISTS { ?set im:hasMember ?child2 }
+          }
+        }
+          ?set im:hasMember ?parent
+      }
+    """.trimIndent()
+    val descendantsOrSelfOf: MutableSet<String> = mutableSetOf()
+    getConnection().use { conn ->
+      val qry = conn.prepareTupleSparql(spq)
+      qry.evaluate().use { rs ->
+        while (rs.hasNext()) {
+          val bs = rs.next()
+          descendantsOrSelfOf.add(bs.getValue("parent").stringValue() as String)
+        }
+      }
+    }
+    return descendantsOrSelfOf
   }
 
   fun addExclusions(iri: String, level0Parents: MutableMap<String, MutableMap<String, MutableSet<String>>>) {
@@ -1284,18 +1369,19 @@ class SetRepository {
     if (result.totalCount == 0) return result
     if (!includeInactive) {
       sql = """
-        Select ?member ?name ?code ?status
+        Select ?member ?name ?code ?status ?statusLabel
         where {
          ${value("s", iri)} 
         ?s im:hasMember ?member.
         ?member rdfs:label ?name.
         ?member im:status ?status.
+        ?status rdfs:label ?statusLabel.
         optional {?member im:code ?code}
         }        
         """.trimIndent() }
     else {
       sql="""
-      SELECT DISTINCT ?member ?name ?code ?status
+      SELECT DISTINCT ?member ?name ?code ?status ?statusLabel
         WHERE {
           ${value("s", iri)} 
           ?s im:hasMember ?instance .
@@ -1309,6 +1395,7 @@ class SetRepository {
           }
         ?member rdfs:label ?name.
         ?member im:status ?status.
+        ?status rdfs:label ?statusLabel.
         optional {?member im:code ?code}
         }
       """.trimIndent()
@@ -1326,7 +1413,7 @@ class SetRepository {
           val node = SearchResultSummary()
           resultSet.add(node)
           node.setIri(bs.getValue("member").stringValue()).setName(bs.getValue("name").stringValue())
-          node.setStatus(iri(bs.getValue("status").stringValue()))
+          node.setStatus(iri(bs.getValue("status").stringValue()).setName(bs.getValue("statusLabel").stringValue()))
           if (bs.getValue("code")!=null) {
             node.setCode(bs.getValue("code").stringValue())
           }
@@ -1336,6 +1423,70 @@ class SetRepository {
     result.setEntities(resultSet);
     return result
   }
+
+  fun getDescendants(parent: String): MutableSet<String> {
+    val sql="""
+      Select distinct ?child
+        
+      where {
+         ${value("parent", parent)}
+         ?child im:isA ?parent.
+         filter(?child != ?parent)
+      }
+    """.trimIndent()
+
+    val resultSet: MutableSet<String> = mutableSetOf()
+    IMDB.getConnection().use { conn ->
+
+      val qry = conn.prepareTupleSparql(sql)
+      qry.evaluate().use { rs ->
+        while (rs.hasNext()) {
+          val bs = rs.next()
+          resultSet.add(bs.getValue("child").stringValue())
+        }
+      }
+    }
+    return resultSet
+  }
+
+  fun getDescendantsOrSelf(parent: String):MutableSet<String> {
+    val sql="""
+      Select distinct ?child
+        
+      where {
+         ${value("parent", parent)}
+         ?child im:isA ?parent.
+      }
+    """.trimIndent()
+
+    val resultSet: MutableSet<String> = mutableSetOf()
+    IMDB.getConnection().use { conn ->
+      val qry = conn.prepareTupleSparql(sql)
+      qry.evaluate().use { rs ->
+        while (rs.hasNext()) {
+          val bs = rs.next()
+          resultSet.add(bs.getValue("child").stringValue())
+        }
+      }
+    }
+    return resultSet
+  }
+
+  fun isSubsumedBy(iri: String, memberIris: MutableSet<String>): Boolean {
+    val sql="""
+      Ask 
+      where {
+      ${valueList("active",memberIris)}
+      ${value("inactive",iri)}
+      ?inactive im:subsumedBy ?active.
+      }
+    """
+    IMDB.getConnection().use { conn ->
+      val qry = conn.prepareBooleanSparql(sql)
+      return qry.evaluate()
+      }
+    }
+
 
   companion object {
     const val ENTITY: String = "entity"
