@@ -67,6 +67,24 @@ public class QueryRepository {
     }
   }
 
+  public Set<String> getEntitiesFromEclQuery(Query query) throws QueryException {
+    QueryRequest request= new QueryRequest();
+    request.setQuery(query);
+    Set<String> result = new HashSet<>();
+    try (IMDB conn = IMDB.Companion.getConnection()) {
+      SparqlConverter converter = new SparqlConverter(request);
+      String spq = converter.getSelectSparql(request.getQuery(), null,null, false, false);
+      TupleQuery qry = conn.prepareTupleSparql(spq);
+      try (TupleQueryResult rs= qry.evaluate()) {
+        while (rs.hasNext()) {
+          BindingSet bindingSet = rs.next();
+          result.add(bindingSet.getValue("entity").stringValue());
+        }
+      }
+    }
+    return result;
+  }
+
 
   public Boolean askQueryIM(QueryRequest queryRequest) throws QueryException {
     try (IMDB conn = IMDB.Companion.getConnection()) {
@@ -180,7 +198,8 @@ public class QueryRepository {
       end = pageSize * page;
     }
     int foundCount = -1;
-    try (TupleQueryResult rs = sparqlQuery(spq, conn)) {
+    TupleQuery qry = conn.prepareTupleSparql(spq);
+    try (TupleQueryResult rs = qry.evaluate()) {
       while (rs.hasNext()) {
         BindingSet bs = rs.next();
         if (bs.getValue(query.getAs()) != null) {
@@ -255,10 +274,6 @@ public class QueryRepository {
     return sparqlAskQuery(spq, conn);
   }
 
-  private TupleQueryResult sparqlQuery(String spq, IMDB conn) {
-    TupleQuery qry = conn.prepareTupleSparql(spq);
-    return qry.evaluate();
-  }
 
   private Boolean sparqlAskQuery(String spq, IMDB conn) {
     BooleanQuery qry = conn.prepareBooleanSparql(spq);

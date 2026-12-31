@@ -19,10 +19,7 @@ import org.endeavourhealth.imapi.model.SetDiffObject;
 import org.endeavourhealth.imapi.model.iml.Concept;
 import org.endeavourhealth.imapi.model.iml.Entity;
 import org.endeavourhealth.imapi.model.iml.SetContent;
-import org.endeavourhealth.imapi.model.imq.ECLQueryRequest;
-import org.endeavourhealth.imapi.model.imq.Node;
-import org.endeavourhealth.imapi.model.imq.Query;
-import org.endeavourhealth.imapi.model.imq.QueryException;
+import org.endeavourhealth.imapi.model.imq.*;
 import org.endeavourhealth.imapi.model.responses.SearchResponse;
 import org.endeavourhealth.imapi.model.search.SearchResultSummary;
 import org.endeavourhealth.imapi.model.set.SetOptions;
@@ -30,6 +27,7 @@ import org.endeavourhealth.imapi.model.tripletree.TTArray;
 import org.endeavourhealth.imapi.model.tripletree.TTEntity;
 import org.endeavourhealth.imapi.model.tripletree.TTIriRef;
 import org.endeavourhealth.imapi.model.tripletree.TTValue;
+import org.endeavourhealth.imapi.queryengine.QueryDescriptor;
 import org.endeavourhealth.imapi.transforms.ECLToIMQ;
 import org.endeavourhealth.imapi.transforms.IMQToECL;
 import org.endeavourhealth.imapi.utility.FhirContextHolder;
@@ -435,13 +433,17 @@ public class SetService {
     return setRepository.getCurrentMembersFromIri(iri,includeInactive);
   }
 
-  public Query getQueryFromSet(String iri) throws JsonProcessingException {
+  public Query getQueryFromSet(String iri) throws JsonProcessingException, QueryException {
     TTEntity entity= entityRepository.getEntityPredicates(iri,Set.of(IM.DEFINITION.toString())).getEntity();
     if (entity.get(IM.DEFINITION)!=null) {
-      return entity.get(IM.DEFINITION).asLiteral().objectValue(Query.class);
+      Query query= entity.get(IM.DEFINITION).asLiteral().objectValue(Query.class);
+      new QueryDescriptor().describeQuery(query, DisplayMode.ORIGINAL);
+      return query;
     }
     String ecl= new EclService().getEclFromMembers(iri);
-    return new ECLToIMQ().convertECL(ecl);
+    Query query= new ECLToIMQ().convertECL(ecl);
+    new QueryDescriptor().describeQuery(query, DisplayMode.ORIGINAL);
+    return query;
   }
 
   private static final class SubsetTree {

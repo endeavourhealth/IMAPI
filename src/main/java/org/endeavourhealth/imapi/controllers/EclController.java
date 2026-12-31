@@ -191,7 +191,7 @@ public class EclController {
     HttpServletRequest request,
     @RequestBody Query query
   ) throws QueryException {
-    try (MetricsTimer t = MetricsHelper.recordTime("API.ECL.OptimiseOrs.POST")) {
+    try (MetricsTimer t = MetricsHelper.recordTime("API.ECL.POST")) {
       log.debug("remove duplicate clauses");
       eclService.removeDuplicates(query);
       return query;

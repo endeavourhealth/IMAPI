@@ -161,6 +161,9 @@ public class IMQToECL {
 
 
   private void expressionMatch(Query query, StringBuilder ecl, boolean includeNames, boolean isNested) throws QueryException {
+    if (query.getEntailment()!=null&&query.getEntailment().equals(Entail.descendantsOrSelfOf)){
+      ecl.append("<<(");
+    }
     ECLType matchType = getEclType(query);
     if (matchType == null)
       return;
@@ -170,19 +173,19 @@ public class IMQToECL {
     else if (matchType == ECLType.compoundRefined) {
       ecl.append("(");
       match(query, ecl, includeNames, true);
-      ecl.append(")");
+      ecl.append(")\n");
       addRefinementsToMatch(query, ecl, includeNames, false);
-      ecl.append("\n");
     }
     else if (matchType == ECLType.refined) {
       match(query, ecl, includeNames, isNested);
       addRefinementsToMatch(query, ecl, includeNames, false);
-      ecl.append("\n");
     } else if (matchType == ECLType.compound) {
       if (isNested) ecl.append("(");
       compound(query, ecl, includeNames);
       if (isNested) ecl.append(")");
-      ecl.append("\n");
+    }
+    if (query.getEntailment()!=null){
+      ecl.append(")");
     }
     ecl.append("\n");
   }
@@ -227,7 +230,7 @@ public class IMQToECL {
 
   private boolean needsBracket(List<Query> queries,
                                Query query) {
-    return queries.size() > 1 && query.getWhere() != null && query.getAnd() == null && query.getOr() == null;
+    return (queries.size() > 1 && query.getWhere() != null && query.getAnd() == null && query.getOr() == null&&query.getEntailment()==null);
   }
 
   private boolean needsIncludeBracket(Map<String, List<Query>> includeExclude) {
@@ -334,7 +337,7 @@ public class IMQToECL {
       for (Where subProperty : property.getOr()) {
         if (!first) {
           ecl.append("\n");
-          ecl.append(" or ");
+          ecl.append(" OR ");
         }
         first = false;
         addRefined(subProperty, ecl, includeNames, true);
@@ -360,7 +363,7 @@ public class IMQToECL {
             ecl.append(" (");
           for (Node value : nodes) {
             if (!first)
-              ecl.append("\n or ");
+              ecl.append("\n OR ");
             first = false;
             if (value.isInvalid()) setErrorStatus(ecl, "unknown value concept : ");
             addClass(value, ecl, includeNames);

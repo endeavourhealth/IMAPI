@@ -30,46 +30,24 @@ public class ECLToIMQVisitor extends IMECLBaseVisitor<Object> {
   @Override
   public Object visitImecl(IMECLParser.ImeclContext ctx) {
     Query query = null;
+    Prefixes prefixes = null;
     if (ctx.children != null) {
       for (ParseTree child : ctx.children) {
         Object result = visit(child);
         if (result instanceof Prefixes asPrefixes) {
           prefixes = asPrefixes;
-          if (query == null) {
-            query = new Query();
-
-          }
-          query.setPrefixes(prefixes);
         } else if (result instanceof Query match) {
-          if (query == null) {
-            query = new Query();
-          }
-          copyMatchToQuery(match, query);
+          query= match;
+          query.setPrefixes(prefixes);
+          return query;
         }
       }
     }
-    if (query == null) {
-      query = new Query();
-      query.setInvalid(true);
-    }
+    query = new Query();
+    query.setInvalid(true);
     return query;
   }
 
-  private void copyMatchToQuery(Query match, Query query) {
-    if (match.getIs() != null) {
-      query.setIs(match.getIs());
-    }
-    query.setNotExists(match.notExists());
-    if (match.getAnd() != null)
-      query.setAnd(match.getAnd());
-    if (match.getOr() != null)
-      query.setOr(match.getOr());
-    if (match.getWhere() != null)
-      query.setWhere(match.getWhere());
-    if (match.getTypeOf() != null && match.getTypeOf().getIri().equals(IM.CONCEPT.toString())) {
-      query.setTypeOf(match.getTypeOf());
-    }
-  }
 
   @Override
   public Prefixes visitPrefixes(IMECLParser.PrefixesContext ctx) {
@@ -207,23 +185,29 @@ public class ECLToIMQVisitor extends IMECLBaseVisitor<Object> {
   public Object visitSubexpressionconstraint(IMECLParser.SubexpressionconstraintContext ctx) {
     Query match = null;
     Node node = null;
-    boolean nested = false;
+    Entail entailment= null;
     if (ctx.children != null) {
       for (ParseTree child : ctx.children) {
-        if (child.toString().equals("(")) {
-          nested = true;
-        }
-
         Object result = visit(child);
         if (result != null) {
+          if (result instanceof Entail asEntail) {
+            entailment = asEntail;
+          }
           if (result instanceof Query asMatch) {
             match = asMatch;
+            match.setEntailment(entailment);
           }
           if (result instanceof Node asNode) {
             node = asNode;
+            node.setEntails(entailment);
           } else if (result instanceof TTIriRef iri) {
             if (node == null) {
               node = new Node();
+              node.setEntails(entailment);
+              if (match==null){
+                match = new Query();
+                match.setIs(node);
+              }
             }
             if (iri.getIri() != null)
               node.setIri(iri.getIri());
@@ -231,18 +215,6 @@ public class ECLToIMQVisitor extends IMECLBaseVisitor<Object> {
               node.setName(iri.getName());
           }
         }
-      }
-      if (match == null && node != null && !nested) {
-        match = new Query();
-        match.setIs(node);
-        return match;
-      } else if (match != null && node != null && nested) {
-        Query outerMatch = new Query();
-        outerMatch.setIs(node);
-        node.setQuery(match);
-        return outerMatch;
-      } else if (match != null) {
-        return match;
       }
     }
     return match;
@@ -348,7 +320,7 @@ public class ECLToIMQVisitor extends IMECLBaseVisitor<Object> {
     if (ctx.children != null) {
       for (ParseTree child : ctx.children) {
         Object result = visit(child);
-        if (result instanceof Node)
+        if (result instanceof Entail)
           return result;
       }
     }
@@ -357,49 +329,49 @@ public class ECLToIMQVisitor extends IMECLBaseVisitor<Object> {
 
   @Override
   public Object visitMemberof(IMECLParser.MemberofContext ctx) {
-    return new Node().setEntails(Entail.memberOf);
+    return Entail.memberOf;
   }
 
   @Override
   public Object visitDescendantof(IMECLParser.DescendantofContext ctx) {
-    return new Node().setEntails(Entail.descendantsOf);
+    return Entail.descendantsOf;
 
   }
 
   @Override
   public Object visitDescendantorselfof(IMECLParser.DescendantorselfofContext ctx) {
-    return new Node().setEntails(Entail.descendantsOrSelfOf);
+    return Entail.descendantsOrSelfOf;
   }
 
   @Override
   public Object visitChildof(IMECLParser.ChildofContext ctx) {
-    return new Node().setEntails(Entail.childOf);
+    return Entail.childOf;
   }
 
   @Override
   public Object visitChildorselfof(IMECLParser.ChildorselfofContext ctx) {
-    return new Node().setEntails(Entail.childOrSelfOf);
+    return Entail.childOrSelfOf;
   }
 
   @Override
   public Object visitAncestorof(IMECLParser.AncestorofContext ctx) {
-    return new Node().setEntails(Entail.ancestorsOf);
+    return Entail.ancestorsOf;
   }
 
   @Override
   public Object visitAncestororselfof(IMECLParser.AncestororselfofContext ctx) {
-    return new Node().setEntails(Entail.ancestorsOf);
+    return Entail.ancestorsOf;
   }
 
   @Override
   public Object visitParentof(IMECLParser.ParentofContext ctx) {
-    return new Node().setEntails(Entail.ancestorsOf);
+    return Entail.ancestorsOf;
   }
 
 
   @Override
   public Object visitParentorselfof(IMECLParser.ParentorselfofContext ctx) {
-    return new Node().setEntails(Entail.ancestorsOf);
+    return Entail.ancestorsOf;
   }
 
   @Override

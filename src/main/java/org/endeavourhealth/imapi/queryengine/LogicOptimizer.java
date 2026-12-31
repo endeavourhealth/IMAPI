@@ -246,6 +246,7 @@ public class LogicOptimizer {
     query.setIs(nestedQuery.getIs());
     query.setOr(nestedQuery.getOr());
     query.setAnd(nestedQuery.getAnd());
+    query.setEntailment(nestedQuery.getEntailment());
     query.setNotExists(nestedQuery.notExists());
     if (nestedQuery.getWhere() != null) {
       if (query.getWhere() == null) query.setWhere(nestedQuery.getWhere());

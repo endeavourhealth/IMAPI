@@ -1,11 +1,14 @@
 package org.endeavourhealth.imapi.logic.service
 
+import com.fasterxml.jackson.databind.JsonNode
+import org.endeavourhealth.imapi.dataaccess.QueryRepository
 import org.endeavourhealth.imapi.dataaccess.SetRepository
 import org.endeavourhealth.imapi.logic.reasoner.MembersToEcl
 import org.endeavourhealth.imapi.logic.reasoner.SetMemberGenerator
 import org.endeavourhealth.imapi.model.iml.Concept
 import org.endeavourhealth.imapi.model.iml.Page
 import org.endeavourhealth.imapi.model.imq.*
+import org.endeavourhealth.imapi.model.requests.QueryRequest
 import org.endeavourhealth.imapi.model.responses.SearchResponse
 import org.endeavourhealth.imapi.model.search.SearchResultSummary
 import org.endeavourhealth.imapi.queryengine.QueryDescriptor
@@ -165,7 +168,14 @@ class EclService {
       val included: MutableSet<String> = mutableSetOf()
       var i = 0
       while (i < query.or.size) {
-        if (query.or[i].where!= null) continue
+        if (query.or[i].where!= null) {
+          val results= QueryRepository().getEntitiesFromEclQuery(query.or[i])
+          if (results.isNotEmpty()){
+            included.addAll(results)
+          }
+          i++
+          continue
+        }
         val entails = query.or[i].`is`.entails
         if (isSubset(entails,query.or[i].`is`.iri,included)){
           query.or.removeAt(i)
@@ -177,7 +187,10 @@ class EclService {
       i = query.or.size-1
       while (i >-1) {
         val entails = query.or[i].`is`.entails
-        if (query.or[i].where!= null) continue
+        if (query.or[i].where!= null) {
+          i--;
+          continue
+        }
         if (isSubset(entails,query.or[i].`is`.iri,included)){
           query.or.removeAt(i)
         }
